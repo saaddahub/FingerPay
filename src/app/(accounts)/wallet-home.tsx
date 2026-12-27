@@ -48,7 +48,7 @@ function Shell({ children }: { children: ReactNode }) {
 export function WalletSkeleton() {
   return (
     <Shell>
-      <section className={`${w.device} ${p.device}`} aria-busy="true" aria-label="Opening your wallet">
+      <section className={w.device} aria-busy="true" aria-label="Opening your wallet">
         <section data-tab="Home" className={`${w.scroll} ${p.scroll} ${s.skeleton}`}>
           <span className={s.boneHeader} /><span className={s.boneBalance} /><span className={s.boneCard} />
           <span className={s.boneActions}><i /><i /><i /><i /></span>
@@ -227,7 +227,7 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
 
   return (
     <Shell>
-      <section className={`${w.device} ${p.device}`} aria-label="FingerPay wallet">
+      <section className={w.device} aria-label="FingerPay wallet">
         <section className={`${w.scroll} ${p.scroll}`} data-tab={tab} ref={scroll} aria-label={`${tab} screen`} inert={!!flow}>
           <header className={w.header}>
             <button className={w.avatar} type="button" onClick={() => navigate("Profile")} aria-label="Open your profile">{initials}</button>
@@ -306,7 +306,7 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
                 })}
               </section>
 
-              <section className={`${p.lower} ${p.underCard}`}>
+              <section className={p.lower}>
               <section className={w.actions} aria-label="Wallet actions">
                 {actions.map((a, i) => (
                   <button type="button" className={w.action} key={a.label} onClick={() => runAction(a.label)}>
