@@ -14,7 +14,8 @@ import { changePassword, showTag, signOutOthers, statement, statementMonth } fro
 import s from "./wallet-home.module.css";
 import p from "./wallet-split.module.css";
 
-// Profile: only options the server really carries out. Thumb lock, limits and two-step sign-in wait for their database work.
+// Profile: only options the server really carries out. Thumb lock, limits and two-step sign-in wait for
+// their database work, and "Contact us" for RESEND_NOTIFY_EMAIL: without it nobody receives the message.
 
 type Party = NonNullable<DemoWallet["activity"][number]["party"]>;
 export type Option = "details" | "people" | "statements" | "password" | "devices" | "help";
@@ -28,7 +29,6 @@ const icons = {
   safety: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z",
   hide: "m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9 6.4A11 11 0 0 1 12 6c6.4 0 10 6 10 6a13 13 0 0 1-2.2 2.6M6.2 7.6A15 15 0 0 0 2 12s3.6 6 10 6a10 10 0 0 0 4.4-1",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5h.01",
-  contact: "M4 6h16v12H4zM4 7l8 6 8-6",
   go: "M15 6l-6 6 6 6M9 12h11",
 } as const;
 type IconName = keyof typeof icons;
@@ -69,7 +69,6 @@ export function ProfileOptions({ wallet, hidden, onHidden, onOpen }: {
     ]],
     ["Help", [
       open("help", "Help and questions", "Quick answers"),
-      visit("contact", "/contact", "Contact us", "Ask a question or report a problem"),
     ]],
   ];
   return groups.map(([title, rows]) => (
@@ -131,10 +130,7 @@ function Body({ option, wallet, email, onSend, onDone }: SheetProps & { option: 
     ...(profile.accountType === "merchant" ? [["Business", profile.businessName], ["Category", profile.businessType], ["Shop address", `${profile.businessAddress}, ${profile.businessCity}`], ["NTN / Registration", profile.registrationNumber || "Not provided"]] as [string, string][] : []),
   ];
   return (
-    <>
-      <dl className={`${w.receipt} ${s.profile}`}>{rows.map(([k, v]) => <span key={k} className={s.pair}><dt>{k}</dt><dd>{v}</dd></span>)}</dl>
-      <Text color="inherit">Something wrong? <Link className={s.link} href="/contact">Contact us</Link></Text>
-    </>
+    <dl className={`${w.receipt} ${s.profile}`}>{rows.map(([k, v]) => <span key={k} className={s.pair}><dt>{k}</dt><dd>{v}</dd></span>)}</dl>
   );
 }
 
