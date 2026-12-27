@@ -66,6 +66,7 @@
 /* skeleton: same boxes as the loaded wallet */
 .skeleton { display: grid; align-content: start; gap: 1.4rem; }
 .skeleton > span:not(.boneActions), .boneActions i { background: var(--paper-2); animation: breathe 1.4s ease-in-out infinite alternate; }
+.skeleton > .boneRow, .boneActions i { background: color-mix(in srgb, var(--night-text) 14%, transparent) !important; } /* these sit on the black half */
 .boneHeader { block-size: 2.75rem; inline-size: 60%; border-radius: 2rem; }
 .boneBalance { block-size: 5.6rem; inline-size: 75%; border-radius: 1rem; }
 .boneCard { aspect-ratio: 1.36; border-radius: 1.25rem; }

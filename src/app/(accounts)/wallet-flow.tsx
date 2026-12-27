@@ -10,6 +10,7 @@ import { Glyph } from "../mobile/parts";
 import w from "../mobile/wallet.module.css";
 import { call, cleanPhone, fmt, paisa, press, showTag, spring, WalletError } from "./wallet-money";
 import s from "./wallet-home.module.css";
+import p from "./wallet-split.module.css";
 
 type Party = { name: string; tag: string };
 export type Flow =
@@ -148,11 +149,13 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
   const steps = ORDER.slice(ORDER.indexOf(first), 3);
   const slide = reduced ? 0 : 36;
 
+  const top = <h2 id="flow-title" ref={heading} tabIndex={-1} className={step === "done" ? s.hiddenTitle : s.flowTitle}>{title}</h2>;
+
   return (
-    <motion.section className={`${w.flow} ${s.flow}`} role="dialog" aria-modal="true" aria-labelledby="flow-title"
+    <motion.section className={`${w.flow} ${s.flow} ${p.flow}`} role="dialog" aria-modal="true" aria-labelledby="flow-title"
       initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={spring}>
       {step !== "done" && (
-        <header className={s.flowBar}>
+        <header className={`${s.flowBar} ${p.flowBar}`}>
           <button type="button" className={w.bell} onClick={back} disabled={busy} aria-label={step === first ? "Close" : "Back"}><Glyph name={step === first ? "cross" : "back"} /></button>
           <span className={s.progress} role="img" aria-label={`Step ${steps.indexOf(step) + 1} of ${steps.length}`}>
             {steps.map((x) => <i key={x} data-on={ORDER.indexOf(x) <= ORDER.indexOf(step)} />)}
@@ -161,13 +164,12 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
       )}
 
       <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-        <motion.section key={step} className={s.step} custom={direction} transition={spring}
+        <motion.section key={step} className={`${s.step} ${p.step}`} custom={direction} transition={spring}
           variants={{ enter: (d: number) => ({ opacity: 0, x: d * slide }), exit: (d: number) => ({ opacity: 0, x: d * -slide }) }}
           initial="enter" animate={{ opacity: 1, x: 0 }} exit="exit">
-          <h2 id="flow-title" ref={heading} tabIndex={-1} className={step === "done" ? s.hiddenTitle : s.flowTitle}>{title}</h2>
 
           {step === "who" && (
-            <>
+            <><section className={p.flowUpper} data-step={step}>{top}
               {biller ? (
                 <TextInput label={biller.referenceLabel} value={typed} size="lg" inputMode="numeric" autoComplete="off" enterKeyHint="next" width="100%"
                   placeholder={mobile ? "03001234567" : undefined}
@@ -204,6 +206,7 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                 )}
                 {party && by === "phone" && <p className={s.hint}>Phone numbers aren&apos;t verified yet. Make sure this is the right person.</p>}
               </section>
+              </section><section className={`${p.lower} ${p.flowLower}`}>
               {!biller && !party && people.length > 0 && (
                 <section aria-label="Recent people">
                   <p className={s.hint}>Recent</p>
@@ -220,30 +223,32 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                 </section>
               )}
               <button type="button" className={`${w.chargeButton} ${s.bottom}`} aria-disabled={!whoReady && !(emailReady && !looking)} onClick={next}>{by === "email" && !party ? (looking ? "Looking…" : "Find person") : "Continue"}</button>
-            </>
+            </section></>
           )}
 
           {step === "amount" && (
-            <>
+            <><section className={p.flowUpper} data-step={step}>{top}
               <p className={s.hint}>{flow.kind === "request" ? "Asking" : "To"} {target}</p>
-              <p className={`${w.entry} ${s.entry}`} aria-live="polite" data-short={short}><span className={w.currency}>PKR</span><span data-empty={!amount}>{amount ? amount.replace(/^\d+/, (x) => fmt(BigInt(x) * 100n).slice(0, -3)) : "0"}</span></p>
-              <p className={short ? s.error : s.hint} role={short ? "alert" : undefined}>{spends ? `You have PKR ${fmt(wallet.balance)}` : "They choose whether to pay."}{short && ". Enter a smaller amount."}</p>
+              <p className={`${w.entry} ${s.entry} ${p.money}`} aria-live="polite" data-short={short}><span className={w.currency}>PKR</span><span data-empty={!amount}>{amount ? amount.replace(/^\d+/, (x) => fmt(BigInt(x) * 100n).slice(0, -3)) : "0"}</span></p>
+              <p className={short ? s.error : s.hint} role={short ? "alert" : undefined}>{spends ? <>You have <b className={p.money}>PKR {fmt(wallet.balance)}</b></> : "They choose whether to pay."}{short && ". Enter a smaller amount."}</p>
+              </section><section className={`${p.lower} ${p.flowLower}`}>
               <section className={`${w.keypad} ${s.bottom}`} aria-label="Keypad">
                 {KEYS.map((k) => <button key={k} type="button" aria-label={k === "back" ? "Delete last digit" : k === "." ? "Decimal point" : undefined} onClick={() => setAmount((a) => press(a, k))}>{k === "back" ? <Glyph name="back" /> : k}</button>)}
               </section>
               <button type="button" className={w.chargeButton} aria-disabled={value <= 0n || short} onClick={() => { if (value > 0n && !short) go("review"); }}>
                 {value > 0n ? "Continue" : "Enter an amount"}
               </button>
-            </>
+            </section></>
           )}
 
           {step === "review" && (
-            <>
-              <p className={w.flowAmount}><span className={w.currency}>PKR </span>{fmt(value)}</p>
+            <><section className={p.flowUpper} data-step={step}>{top}
+              <p className={`${w.flowAmount} ${p.money}`}><span className={w.currency}>PKR </span>{fmt(value)}</p>
+              </section><section className={`${p.lower} ${p.flowLower}`}>
               <dl className={w.receipt}>
                 <dt>{flow.kind === "request" ? "From" : "To"}</dt><dd>{target}</dd>
                 {biller ? <><dt>{biller.referenceLabel}</dt><dd>{typed}</dd><dt>Biller</dt><dd>Simulated</dd></> : <>{by !== "id" && <><dt>{CONTACT[by]}</dt><dd className={s.anywhere}>{typed.trim()}</dd></>}<dt>FingerPay ID</dt><dd>{showTag(party!.tag)}</dd></>}
-                {spends && <><dt>Fee</dt><dd>PKR 0.00</dd><dt>Balance after</dt><dd>{short ? "Not enough balance" : `PKR ${fmt(balance - value)}`}</dd></>}
+                {spends && <><dt>Fee</dt><dd className={p.money}>PKR 0.00</dd><dt>Balance after</dt><dd className={p.money}>{short ? "Not enough balance" : `PKR ${fmt(balance - value)}`}</dd></>}
               </dl>
               {(error || short) && <p className={s.error} role="alert">{error || `You have PKR ${fmt(wallet.balance)}, which is not enough.`}</p>}
               <section className={s.confirm}>
@@ -254,28 +259,29 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                   </>
                 ) : <button type="button" className={w.chargeButton} aria-disabled={busy} onClick={submit}>{busy ? "Please wait…" : `Request PKR ${fmt(value)}`}</button>}
               </section>
-            </>
+            </section></>
           )}
 
           {step === "done" && (
-            <>
+            <><section className={p.flowUpper} data-step={step}>{top}
               <section className={`${w.verdict} ${s.verdict}`} data-kind="settled">
                 <span className={w.sheen} />
                 <p className={w.verdictHead}><Glyph name="check" />{title}</p>
-                <p className={w.verdictAmount}><span className={w.currency}>PKR </span>{fmt(value)}</p>
+                <p className={`${w.verdictAmount} ${p.money}`}><span className={w.currency}>PKR </span>{fmt(value)}</p>
                 <p className={w.verdictDetail}>{flow.kind === "request" ? `${target} can now pay or decline.` : biller ? `${target}, paid with demo money.` : `${target} has it now.`}</p>
                 <Coin id="coin-done" className={s.seal} />
                 {!reduced && <span className={s.burst} aria-hidden="true">{Array.from({ length: 10 }, (_, i) => (
                   <motion.i key={i} initial={{ x: 0, y: 0, opacity: 1, scale: 1 }} animate={{ x: Math.cos(i * 0.628) * 46, y: Math.sin(i * 0.628) * 46, opacity: 0, scale: 0.3 }} transition={{ duration: 0.36, ease: "easeOut" }} />
                 ))}</span>}
               </section>
+              </section><section className={`${p.lower} ${p.flowLower}`}>
               <dl className={w.receipt}>
-                {spends && <><dt>Fee</dt><dd>PKR 0.00</dd><dt>Balance</dt><dd>PKR {fmt(wallet.balance)}</dd></>}
+                {spends && <><dt>Fee</dt><dd className={p.money}>PKR 0.00</dd><dt>Balance</dt><dd className={p.money}>PKR {fmt(wallet.balance)}</dd></>}
                 {biller && <><dt>{biller.referenceLabel}</dt><dd>••{typed.slice(-4)}</dd><dt>Biller</dt><dd>Simulated, no real bill paid</dd></>}
                 <dt>{spends ? "Payment no." : "Request no."}</dt><dd>{receipt.slice(0, 8).toUpperCase()}</dd>
               </dl>
               <button type="button" className={`${w.chargeButton} ${s.bottom}`} onClick={onClose}>Done</button>
-            </>
+            </section></>
           )}
         </motion.section>
       </AnimatePresence>

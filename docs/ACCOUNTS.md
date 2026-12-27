@@ -27,6 +27,7 @@ No hosted migration or Auth setting is applied automatically by this code change
 - Emails count only once confirmed. Mobile numbers are not verified, so the sender is told to check the name, and a number used by more than one wallet is refused rather than guessed. Only an HMAC of the number is searchable (SPEC §4.3). Numbers and emails travel in the request body, never the URL, and each user can look up 20 an hour to slow down guessing.
 - Billers are simulated. Only the last 4 digits of a bill reference are stored.
 - Personal/business details are AES-GCM encrypted with the existing server keyring, bound to the profile's Auth user ID. The server verifies the Supabase session on each read/write. Clients cannot supply an owner ID, balance or staff role.
+- `PATCH /api/v1/session` changes the password: same origin only, the current password is checked again, and every other session ends. `DELETE /api/v1/session?scope=others` signs out every other session.
 - Self-service merchants do not become `fp.staff`; terminal access still requires the existing provisioning process. Existing merchant staff retain their Android terminal screens.
 - This is a per-account demo promotion, not verified-person uniqueness. A real-money promotion would require identity verification and an abuse/funding policy before implementation.
 

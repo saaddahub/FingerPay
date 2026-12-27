@@ -70,13 +70,16 @@ export const walletActionSchema = z.discriminatedUnion("action", [
 ]);
 export type WalletAction = z.input<typeof walletActionSchema>;
 
+const strongPassword = (v: string) => v.length >= 12 && /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v) && /[^A-Za-z0-9]/.test(v);
+export const passwordChangeSchema = z.strictObject({ password: z.string().min(1).max(128), next: z.string().max(128).refine(strongPassword) });
+
 export const credentialsSchema = z.strictObject({
   action: z.enum(["signup", "login", "verify", "resend"]),
   email: z.email().max(254),
   password: z.string().min(1).max(128),
   code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit verification code from your email.").optional(),
 }).superRefine((v, ctx) => {
-  if ((v.action === "signup" || v.action === "resend" || v.action === "verify") && (v.password.length < 12 || !/[a-z]/.test(v.password) || !/[A-Z]/.test(v.password) || !/\d/.test(v.password) || !/[^A-Za-z0-9]/.test(v.password))) {
+  if ((v.action === "signup" || v.action === "resend" || v.action === "verify") && !strongPassword(v.password)) {
     ctx.addIssue({ code: "custom", path: ["password"], message: "Use at least 12 characters, including uppercase, lowercase, a number and a symbol." });
   }
   if (v.action === "verify" && !v.code) {

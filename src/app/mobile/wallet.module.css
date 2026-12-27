@@ -93,7 +93,7 @@
   z-index: 10;
   block-size: 0;
 }
-.notice {
+.stage .notice {  /* .stage p would turn the text ink on ink */
   position: absolute;
   inset: -2.85rem 2.9rem auto .95rem;
   display: flex;

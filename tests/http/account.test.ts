@@ -13,10 +13,11 @@ test("customer and merchant signup persist exactly one bonus across web and bear
   let customerCookie = "";
   const sessions: string[] = [];
   // Fresh numbers each run: a number shared with an earlier run's wallet is refused on purpose.
-  const phones = [0, 1].map(() => `03${String(randomInt(1e9)).padStart(9, "0")}`), emails: string[] = [];
+  const phones = [0, 1].map(() => `03${String(randomInt(1e9)).padStart(9, "0")}`), emails: string[] = [], passwords: string[] = [];
   for (const accountType of ["customer", "merchant"]) {
     const email = `signup-${randomUUID()}@fingerpay.test`;
-    const password = `Test-${randomUUID()}`;
+    const password = `Test-${randomUUID()}A1`;
+    passwords.push(password);
     const phone = phones[emails.push(email) - 1];
     const signup = await fetch(`${BASE}/api/v1/session`, {
       method: "POST", headers: { "content-type": "application/json", origin: BASE },
@@ -92,6 +93,32 @@ test("customer and merchant signup persist exactly one bonus across web and bear
   assert.deepEqual(after.activity.map((m: { label: string; amount: string }) => `${m.label} ${m.amount}`), ["LESCO -29.75", "Test Store -20.00", "Test Store -50.25", "Signup bonus 200.00"]);
   assert.equal(JSON.stringify(after).includes("12345678901234"), false, "the full bill reference is not returned");
   assert.equal((await merchant.wallet()).balance, "270.25");
+
+  // Changing the password needs the current one, and ends every other session at once.
+  const jar = (r: Response) => r.headers.getSetCookie().filter((c) => !/=;|Max-Age=0/i.test(c)).map((c) => c.split(";")[0]).join("; ");
+  const session = (method: string, body: object | undefined, cookie = "", path = "", origin = BASE) =>
+    fetch(`${BASE}/api/v1/session${path}`, { method, headers: { cookie, origin, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  const signedIn = async (cookie: string) => (await fetch(`${BASE}/api/v1/account`, { headers: { cookie } })).status;
+  const login = (password: string) => session("POST", { action: "login", email: emails[1], password });
+  const next = `Next-${randomUUID()}A1`;
+  assert.equal((await session("PATCH", { password: passwords[1], next })).status, 401, "signed out");
+  assert.equal((await session("PATCH", { password: passwords[1], next }, sessions[1], "", "https://other.example")).status, 403);
+  assert.equal((await session("PATCH", { password: "Wrong-password-1", next }, sessions[1])).status, 400, "wrong current password");
+  assert.equal((await session("PATCH", { password: passwords[1], next: "short" }, sessions[1])).status, 400, "weak password");
+  assert.equal((await session("PATCH", { password: passwords[1], next, email: emails[0] }, sessions[1])).status, 400, "the account cannot be chosen");
+  const elsewhere = jar(await login(passwords[1]));
+  assert.equal(await signedIn(elsewhere), 200);
+  const changed = await session("PATCH", { password: passwords[1], next }, sessions[1]);
+  assert.equal(changed.status, 200);
+  sessions[1] = jar(changed);
+  assert.equal(await signedIn(sessions[1]), 200, "still signed in here");
+  assert.equal(await signedIn(elsewhere), 401, "signed out there");
+  assert.equal((await login(passwords[1])).status, 400, "the old password stops working");
+  const second = jar(await login(next));
+  assert.equal(await signedIn(second), 200);
+  assert.equal((await session("DELETE", undefined, "", "?scope=others")).status, 401);
+  assert.equal((await session("DELETE", undefined, sessions[1], "?scope=others")).status, 200);
+  assert.deepEqual([await signedIn(sessions[1]), await signedIn(second)], [200, 401]);
 
   for (const cookie of sessions) {
     const logout = await fetch(`${BASE}/api/v1/session`, { method: "DELETE", headers: { cookie, origin: BASE } });

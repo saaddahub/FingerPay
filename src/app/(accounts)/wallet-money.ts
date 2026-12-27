@@ -1,5 +1,5 @@
 // Small shared pieces of the wallet screens. Money stays an exact decimal string; math is in bigint paisa.
-import type { WalletAction } from "@/lib/fp/signup";
+import type { DemoWallet, WalletAction } from "@/lib/fp/signup";
 
 export const spring = { type: "spring", duration: 0.44, bounce: 0.16 } as const;
 
@@ -49,14 +49,28 @@ const FRIENDLY: Record<number, string> = {
 };
 
 /** GET without a body, POST with one. status 0 means we never heard back, so the result is unknown. */
-export async function call<T>(path: string, body?: WalletAction): Promise<T> {
+export const call = <T>(path: string, body?: WalletAction) => send<T>(path, body ? "POST" : "GET", body);
+export const changePassword = (password: string, next: string) => send("/api/v1/session", "PATCH", { password, next });
+export const signOutOthers = () => send("/api/v1/session?scope=others", "DELETE");
+
+async function send<T>(path: string, method: string, body?: object): Promise<T> {
   let res: Response, data: T & { error?: { message: string } };
   try {
-    res = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+    res = await fetch(path, { method, cache: "no-store", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
     data = await res.json();
   } catch {
     throw new WalletError(0, "No connection. Check your internet and try again.");
   }
   if (!res.ok) throw new WalletError(res.status, FRIENDLY[res.status] ?? data.error?.message ?? "Could not finish this. Try again.");
   return data;
+}
+
+export const statementMonth = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Karachi", month: "long", year: "numeric" });
+// A name starting with = + - @ would run as a formula in Excel, so it gets a leading quote mark.
+const cell = (v: string) => `"${v.replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`;
+/** One month of activity as CSV, newest first, in Pakistan time. */
+export function statement(activity: DemoWallet["activity"], month: string): string {
+  const rows = activity.filter((m) => statementMonth(m.createdAt) === month)
+    .map((m) => [cell(dateTime(m.createdAt)), cell(m.label), m.amount, m.balanceAfter, m.id.slice(0, 8).toUpperCase()].join(","));
+  return ["Date,Name,Amount (PKR),Balance after (PKR),Payment no.", ...rows].join("\r\n");
 }
