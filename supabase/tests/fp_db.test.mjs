@@ -33,7 +33,12 @@ await db.exec(`
   CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY);`);
 
 console.log('# migrations');
+const earlyUser = randomUUID();  // signed up before wallets existed: the wallet migration must carry them over
 for (const f of readdirSync(join(repo, 'supabase/migrations')).sort()) {
+  if (f.endsWith('_fp_demo_wallet.sql')) {
+    await q('INSERT INTO auth.users(id) VALUES ($1)', [earlyUser]);
+    await q(`SELECT fp.api_complete_signup($1, 'customer', $2)`, [earlyUser, enc()]);
+  }
   try { await db.exec(readFileSync(join(repo, 'supabase/migrations', f), 'utf8')); ok(true, `apply ${f}`); }
   catch (e) { ok(false, `apply ${f}`, e.message); process.exit(1); }
 }
@@ -262,7 +267,8 @@ const signupIds = [randomUUID(), randomUUID(), randomUUID()];
 for (const id of signupIds) await q('INSERT INTO auth.users(id) VALUES ($1)', [id]);
 const completeSignup = (id, type, details = enc()) => asApp(() => q('SELECT fp.api_complete_signup($1,$2,$3)', [id, type, details]));
 const signupWallet = (id) => asApp(() => one('SELECT * FROM fp.api_signup_wallet($1)', [id]));
-const beforeSignup = await one('SELECT sum(balance) total FROM fp.accounts');
+const bankTotal = () => one(`SELECT sum(balance) total FROM fp.accounts WHERE kind NOT LIKE 'DEMO%'`);
+const beforeSignup = await bankTotal();
 for (const [i, type] of ['customer', 'merchant'].entries()) {
   const details = enc();
   await completeSignup(signupIds[i], type, details);
@@ -280,7 +286,70 @@ eq(await asApp(() => errOf('SELECT fp.api_complete_signup($1,$2,$3)', [signupIds
 eq(await signupWallet(signupIds[2]), undefined, 'failed signup awards no credit');
 eq(await errOf('UPDATE fp.demo_signup_credits SET amount_paisa = 40000'), '42501', 'signup credit is immutable');
 eq(await errOf('TRUNCATE fp.demo_signup_credits'), '42501', 'signup credits cannot be truncated');
-eq((await one('SELECT sum(balance) total FROM fp.accounts')).total, beforeSignup.total, 'demo bonuses never change the bank ledger');
+
+console.log('# demo wallet: send, request, bills');
+const [ali, shop] = signupIds;
+const tagOf = async (id) => (await signupWallet(id)).tag;
+const balOf = async (id) => (await signupWallet(id)).balance;
+const call = (sql, params) => asApp(async () => (await one(`SELECT ${sql} r`, params)).r);
+const callErr = (sql, params) => asApp(() => errOf(`SELECT ${sql}`, params));
+const send = 'fp.api_wallet_send($1,$2,$3,$4)', ask = 'fp.api_wallet_request($1,$2,$3,$4)', answer = 'fp.api_wallet_answer_request($1,$2,$3)', bill = 'fp.api_wallet_pay_bill($1,$2,$3,$4,$5)';
+eq(await balOf(earlyUser), '200.00', 'an account from before the migration keeps its PKR 200');
+ok(/^[2-9A-HJ-NP-Z]{8}$/.test(await tagOf(ali)) && await tagOf(ali) !== await tagOf(shop), 'every wallet has its own FingerPay ID');
+const shopTag = await tagOf(shop), aliTag = await tagOf(ali), k1 = randomUUID();
+const j1 = await call(send, [ali, k1, shopTag.toLowerCase(), '50.25']);
+eq(`${await balOf(ali)} ${await balOf(shop)}`, '149.75 250.25', 'send moves the exact amount');
+eq(await call(send, [ali, k1, shopTag, '50.250']), j1, 'a retried send returns the first payment');
+eq(await balOf(ali), '149.75', 'a retried send does not pay twice');
+eq(await callErr(send, [ali, k1, shopTag, '60']), 'FP409', 'a payment key cannot be reused for another amount');
+eq(await callErr(send, [ali, randomUUID(), shopTag, '149.76']), 'FP402', 'cannot send more than the balance');
+eq(await callErr(send, [ali, randomUUID(), aliTag, '1']), 'FP400', 'cannot send to yourself');
+eq(await callErr(send, [ali, randomUUID(), 'ZZZZZZZZ', '1']), 'FP400', 'unknown FingerPay ID is refused');
+for (const bad of ['0', '-5', '1.005', null]) eq(await callErr(send, [ali, randomUUID(), shopTag, bad]), 'FP400', `amount ${bad} is refused`);
+eq(await callErr(send, [signupIds[2], randomUUID(), shopTag, '1']), 'FP404', 'an account without a wallet cannot send');
+eq(await errOf(`SELECT fp.wallet_move($1,'WALLET_TRANSFER','wallet:evil-0001',fp.system_account('FP_FEE_INCOME'),1)`, [ali]), 'FP403', 'demo money cannot reach a bank account');
+const found = await asApp(() => one('SELECT * FROM fp.api_wallet_lookup($1,$2)', [ali, shopTag]));
+eq(found.party_id, shop, 'lookup finds the wallet behind an ID');
+
+const k2 = randomUUID(), r1 = await call(ask, [shop, k2, aliTag, '40']);
+eq(await call(ask, [shop, k2, aliTag, '40.00']), r1, 'a retried request is not duplicated');
+eq(await callErr(ask, [shop, k2, aliTag, '41']), 'FP409', 'a request key cannot be reused for another amount');
+const inbox = await asApp(() => q('SELECT * FROM fp.api_wallet_requests($1)', [ali]));
+ok(inbox.length === 1 && inbox[0].incoming && inbox[0].amount === '40.00', 'the payer sees the request');
+eq(await callErr(answer, [shop, r1, 'pay']), 'FP403', 'the requester cannot pay it from the payer');
+eq(await callErr(answer, [ali, r1, 'cancel']), 'FP403', 'the payer cannot cancel it');
+eq(await callErr(answer, [earlyUser, r1, 'pay']), 'FP404', 'a stranger cannot see or answer it');
+eq(await call(answer, [ali, r1, 'pay']), 'PAID', 'the payer pays the request');
+eq(await call(answer, [ali, r1, 'pay']), 'PAID', 'paying again is harmless');
+eq(`${await balOf(ali)} ${await balOf(shop)}`, '109.75 290.25', 'a request is paid exactly once');
+eq(await callErr(answer, [ali, r1, 'decline']), 'FP409', 'a paid request cannot be declined');
+const r3 = await call(ask, [shop, randomUUID(), aliTag, '5000']);
+eq(await callErr(answer, [ali, r3, 'pay']), 'FP402', 'an unaffordable request stays unpaid');
+eq(await call(answer, [ali, r3, 'decline']), 'DECLINED', 'the payer can decline');
+eq(await call(answer, [shop, await call(ask, [shop, randomUUID(), aliTag, '5']), 'cancel']), 'CANCELLED', 'the requester can cancel');
+for (let i = 0; i < 20; i++) await call(ask, [earlyUser, randomUUID(), aliTag, '1']);
+eq(await callErr(ask, [earlyUser, randomUUID(), aliTag, '1']), 'FP409', 'open requests are capped at 20');
+
+const k3 = randomUUID(), b1 = await call(bill, [ali, k3, 'lesco', '12345678901234', '100']);
+eq(await call(bill, [ali, k3, 'lesco', '12345678901234', '100']), b1, 'a retried bill payment returns the first one');
+eq(await callErr(bill, [ali, k3, 'k-electric', '1234567890123', '100']), 'FP409', 'a bill key cannot be reused for another biller');
+eq(await balOf(ali), '9.75', 'a bill is paid once');
+eq(await callErr(bill, [ali, randomUUID(), 'lesco', '123', '1']), 'FP400', 'a short bill reference is refused');
+eq(await callErr(bill, [ali, randomUUID(), 'jazz', '12345678901', '1']), 'FP400', 'a top-up needs an 03 number');
+eq(await callErr(bill, [ali, randomUUID(), 'nope', '12345678901', '1']), 'FP400', 'an unknown biller is refused');
+eq(await callErr(bill, [ali, randomUUID(), 'jazz', '03001234567', '10']), 'FP402', 'cannot pay a bill above the balance');
+const moves = await asApp(() => q('SELECT * FROM fp.api_wallet_activity($1)', [ali]));
+eq(moves.map((m) => `${m.kind}:${m.amount}`).join(' '), 'BILL_PAYMENT:-100.00 WALLET_TRANSFER:-40.00 WALLET_TRANSFER:-50.25 DEMO_CREDIT:200.00', 'activity lists every movement, newest first');
+ok(moves[0].biller === 'LESCO' && moves[0].reference_last4 === '1234' && moves[2].party_id === shop && moves[3].party_id === null, 'activity names the biller and the other person');
+const aliWallet = await signupWallet(ali);
+eq(`${aliWallet.month_in} ${aliWallet.month_out}`, '200.00 190.25', 'month totals add up');
+ok(!JSON.stringify(await q('SELECT * FROM fp.wallet_bill_payments')).includes('12345678901234'), 'the full bill reference is never stored');
+await q(`UPDATE fp.accounts SET status = 'FROZEN' WHERE account_id = (SELECT account_id FROM fp.demo_wallets WHERE auth_user_id = $1)`, [shop]);
+eq(await callErr(send, [shop, randomUUID(), aliTag, '1']), 'FP423', 'a frozen wallet cannot send');
+eq(await errOf('DELETE FROM fp.wallet_bill_payments'), '42501', 'bill payments cannot be deleted');
+eq((await one('SELECT fp.verify_balances() n')).n, 0, 'wallet balances equal their ledger lines');
+eq((await one(`SELECT sum(balance) s FROM fp.accounts WHERE kind LIKE 'DEMO%'`)).s, '0.00', 'demo money sums to zero on its own');
+eq((await bankTotal()).total, beforeSignup.total, 'demo wallets never change the bank ledger');
 
 console.log('# email OTP verification');
 const otpHash1 = h32(), otpHash2 = h32();

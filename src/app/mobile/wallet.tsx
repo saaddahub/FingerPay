@@ -7,53 +7,13 @@ import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { Coin } from "@/site/coin";
+import { Arches, Glyph, type GlyphName } from "./parts";
 import styles from "./wallet.module.css";
 
-// Rasheed's FingerPay shop terminal, in the original wallet design (glass, holographic stack, round glass buttons).
+// Rasheed's FingerPay shop terminal, in the wallet design (card stack, glass tab bar) and the website's Paper & Ink look.
 // Demo prototype: not connected to the backend. Sales, fees and the ledger are demo data held here; the real terminal
 // shows what the server returns. Original wallet: docs/design/archive/wallet-v1/.
-
-const glyphs = {
-  bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4",
-  eye: "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z",
-  eyeOff: "m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9 6.4A11 11 0 0 1 12 6c6.4 0 10 6 10 6a13 13 0 0 1-2.2 2.6M6.2 7.6A15 15 0 0 0 2 12s3.6 6 10 6a10 10 0 0 0 4.4-1",
-  send: "M6 18 18 6M7 6h11v11",
-  request: "M18 6 6 18M6 7v11h11",
-  plus: "M12 5v14M5 12h14",
-  thumb: "M12 3a6 6 0 0 1 6 6v4M6 13V9a6 6 0 0 1 3-5.2M9 21v-8a3 3 0 0 1 6 0v3M12 13v8M15 19v2",
-  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
-  export: "M12 4v11m0 0-4-4m4 4 4-4M5 19h14",
-  more: "M6 12h.01M12 12h.01M18 12h.01",
-  home: "m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10",
-  sell: "M5 4h14v16H5zM8 8h8M8 12h2m2 0h2m2 0h0M8 16h2m2 0h2",
-  activity: "M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm2 5h8m-8 4h8m-8 4h5",
-  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-3 2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 3h-5l-.4 2.8a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4L4.7 12l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.8h5l.4-2.8a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4Z",
-  contactless: "M6 9c1.8 1.5 1.8 4.5 0 6m4-8c2.9 2.7 2.9 7.3 0 10m4-12c4 3.8 4 10.2 0 14",
-  check: "M5 12.5l4.5 4.5L19 7.5",
-  cross: "M6 6l12 12M18 6 6 18",
-  back: "M15 6l-6 6 6 6M9 12h11",
-  swap: "M7 7h11l-3-3M17 17H6l3 3",
-  undo: "M9 7 5 11l4 4M5 11h9a5 5 0 0 1 0 10h-2",
-} as const;
-
-function Glyph({ name }: { name: keyof typeof glyphs }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={glyphs[name]} />
-    </svg>
-  );
-}
-
-// The FingerPay arches (brand mark) as the charge gauge: drains while waiting, sweeps while checking.
-const ARCHES = ["M-59 125V0A59 59 0 0 1 59 0V73", "M-118 86V0A118 118 0 0 1 118 0V152", "M-177 47V0A177 177 0 0 1 177 0V99", "M-200.14 -125.06A236 236 0 0 1 200.14 -125.06", "M0 -7V139"];
-function Arches({ state }: { state: "waiting" | "checking" | "settled" | "declined" | "mark" }) {
-  return (
-    <svg className={styles.arches} data-state={state} viewBox="-214.13 -252.5 428.26 404.5" aria-hidden="true" focusable="false">
-      <g>{ARCHES.map((d, i) => <path key={i} d={d} pathLength={1} data-arch={i} />)}</g>
-      <g className={styles.archSweep}>{ARCHES.map((d, i) => <path key={i} d={d} pathLength={1} />)}</g>
-    </svg>
-  );
-}
 
 // ---- money: exact paisa as bigint, formatted as strings ----
 const PKR = (rupees: number | string) => BigInt(rupees) * 100n;
@@ -82,7 +42,7 @@ const SEED: Sale[] = [
   { id: 1, time: "11:30", shopper: "Bilal H.", gross: PKR(150), status: "settled", ref: "…9B2F61" },
 ];
 const STATUS_LABEL: Record<Status, string> = { settled: "Settled", declined: "Declined · PKR 0 fee", reversed: "Voided", offline: "Cash · offline" };
-const STATUS_GLYPH: Record<Status, keyof typeof glyphs> = { settled: "request", declined: "cross", reversed: "undo", offline: "swap" };
+const STATUS_GLYPH: Record<Status, GlyphName> = { settled: "request", declined: "cross", reversed: "undo", offline: "swap" };
 
 const cards = {
   today: { name: "Today" },
@@ -326,7 +286,7 @@ export function Wallet() {
                               <span className={styles.cardName}>{cards[id].name}</span>
                               <span className={styles.edgeFigure}>{fig.unit ? `${fig.unit} ` : ""}{fig.value}</span>
                             </span>
-                            <span className={styles.cardMark}><Arches state="mark" /></span>
+                            <span className={styles.cardMark}><Coin id={`coin-${id}`} /></span>
                             <span className={styles.cardFooter}>
                               <span><strong>{fig.unit && <small className={styles.cardUnit}>{fig.unit} </small>}{fig.value}</strong><small>{fig.label}</small></span>
                               <Glyph name="contactless" />
@@ -346,7 +306,7 @@ export function Wallet() {
               </>
             )}
 
-            {tab !== "Home" && <Heading level={2} color="inherit" className={styles.screenTitle}>{tab === "Sell" ? "New sale" : tab}</Heading>}
+            {tab !== "Home" && <Heading level={2} color="inherit" className={styles.screenTitle}>{tab === "Sell" ? "New sale" : tab}.</Heading>}
 
             {tab === "Sell" && (
               <section className={styles.sell} aria-label="New sale">

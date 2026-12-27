@@ -9,7 +9,7 @@ Two separately installable apps are built from the same native codebase:
 
 Debug IDs end in `.debug`. Merchant keeps the existing application ID so installed merchant terminals can upgrade. Sessions and device storage are isolated between the two apps.
 
-New accounts receive **PKR 200 demo credit once**, on completing their profile. The server persists the credit; reinstalling, signing in again and retrying signup do not award another bonus. Demo credit has no cash value and is separate from the bank ledger. Self-service merchant signup does not grant staff privileges or pair a terminal. See [account setup](../docs/ACCOUNTS.md) for the required backend migration and Auth settings.
+New accounts receive **PKR 200 demo credit once**, on completing their profile. The server persists the credit; reinstalling, signing in again and retrying signup do not award another bonus. Demo money has no cash value and never touches bank accounts. The wallet sends it to another FingerPay ID, requests it, and pays simulated billers (`ui/screens/Wallet.kt`, same API and design as the web wallet). Self-service merchant signup does not grant staff privileges or pair a terminal. See [account setup](../docs/ACCOUNTS.md) for the required backend migration and Auth settings.
 
 The shop's FingerPay terminal as a native Android app: Kotlin + Jetpack Compose, minSdk 28, targetSdk 36. Rasheed's counter app, in the v4 "Paper & Ink" design (`docs/design/SYSTEM.md`).
 

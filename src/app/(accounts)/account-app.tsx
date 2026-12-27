@@ -13,6 +13,7 @@ import {
 } from "react";
 import { credentialsSchema, signupProfileSchema, type DemoWallet } from "@/lib/fp/signup";
 import { InkField } from "@/site/ink/ink.tsx";
+import { WalletHome, WalletSkeleton } from "./wallet-home";
 import s from "./accounts.module.css";
 
 const personalFields = [
@@ -92,10 +93,13 @@ export function AccountApp({
   accountType: initialType,
   signup,
   entry = false,
+  hasSession = false,
 }: {
   accountType: AccountType;
   signup: boolean;
   entry?: boolean;
+  /** A session cookie came with the page request: show the wallet's skeleton, not a flash of the sign-in form. */
+  hasSession?: boolean;
 }) {
   const [stage, setStage] = useState<"auth" | "verify" | "details" | "wallet">("auth");
   const [accountType, setAccountType] = useState<AccountType>(initialType);
@@ -113,8 +117,6 @@ export function AccountApp({
   const [wallet, setWallet] = useState<DemoWallet | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<"Wallet" | "Activity" | "Profile">("Wallet");
-  const [hidden, setHidden] = useState(false);
 
   const stageHeading = useRef<HTMLHeadingElement>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -428,6 +430,11 @@ export function AccountApp({
       {infoNote}
     </p>
   ) : null;
+
+  if (hasSession && checking) return <WalletSkeleton />;
+  if (stage === "wallet" && wallet && !wrongApp) {
+    return <WalletHome initial={wallet} email={email} onSignOut={signOut} signOutError={notice} />;
+  }
 
   return (
     <main className={s.shell}>
@@ -876,109 +883,6 @@ export function AccountApp({
                 Open FingerPay {wallet.profile.accountType} →
               </Link>
             </section>
-          )}
-          {wallet && !wrongApp && (
-            <>
-              <nav aria-label={`${name} app`} className={s.tabs}>
-                {(["Wallet", "Activity", "Profile"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={s.tabBtn}
-                    data-active={tab === t}
-                    aria-current={tab === t ? "page" : undefined}
-                    onClick={() => setTab(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </nav>
-
-              {tab === "Wallet" && (
-                <section className={s.dashboard}>
-                  <div>
-                    <h1>
-                      {wallet.profile.accountType === "merchant"
-                        ? wallet.profile.businessName
-                        : `Hello, ${wallet.profile.fullName.split(" ")[0]}.`}
-                    </h1>
-                    <p>
-                      {merchant
-                        ? "Your shop has its own home in FingerPay."
-                        : "Your demo wallet is active."}
-                    </p>
-                  </div>
-                  <div className={s.balance}>
-                    <div className={s.balanceTop}>
-                      <span>Demo balance · PKR</span>
-                      <button
-                        type="button"
-                        className={s.ghostBtn}
-                        onClick={() => setHidden(!hidden)}
-                      >
-                        {hidden ? "Show" : "Hide"}
-                      </button>
-                    </div>
-                    <strong>{hidden ? "••••" : wallet.balance}</strong>
-                    <p>Promotional signup credit · No cash value</p>
-                  </div>
-                  <section className={s.next}>
-                    <h2>{merchant ? "Counter setup" : "Ready"}</h2>
-                    <p>
-                      {merchant
-                        ? "Your business profile is saved. Pair an Android terminal to accept thumb payments at the counter."
-                        : "Your signup credit is saved. Branch CNIC verification and thumb enrollment are simulated at the counter."}
-                    </p>
-                    {merchant && <Link href="/mobile">Open terminal simulator →</Link>}
-                  </section>
-                </section>
-              )}
-
-              {tab === "Activity" && (
-                <section className={s.intro}>
-                  <h1>Activity.</h1>
-                  {wallet.activity.map((a) => (
-                    <div className={s.receipt} key={a.createdAt}>
-                      <div>
-                        <h2>{a.label}</h2>
-                        <p>
-                          {new Date(a.createdAt).toLocaleDateString("en-PK", {
-                            timeZone: "Asia/Karachi",
-                            dateStyle: "medium",
-                          })}{" "}
-                          · Demo credit
-                        </p>
-                      </div>
-                      <strong>+ PKR {a.amount}</strong>
-                    </div>
-                  ))}
-                  <p>Counter payments run through paired terminals.</p>
-                </section>
-              )}
-
-              {tab === "Profile" && (
-                <section className={s.intro}>
-                  <h1>Details.</h1>
-                  <dl className={s.profile}>
-                    <div>
-                      <dt>Email</dt>
-                      <dd>{email}</dd>
-                    </div>
-                    {[...personalFields, ...(merchant ? businessFields : [])].map(([key, label]) => (
-                      <div key={key}>
-                        <dt>{label}</dt>
-                        <dd>
-                          {String(
-                            (wallet.profile as unknown as Record<string, unknown>)[key] ||
-                              "Not provided",
-                          )}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              )}
-            </>
           )}
         </div>
       )}

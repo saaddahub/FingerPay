@@ -56,6 +56,37 @@ test("customer and merchant signup persist exactly one bonus across web and bear
       assert.equal((await other.json()).wallet.profile.accountType, "customer");
     }
   }
+  // Money between the two wallets, through the public API only.
+  const [customer, merchant] = sessions.map((cookie) => {
+    const headers = { cookie, origin: BASE, "content-type": "application/json" };
+    return {
+      wallet: async () => (await (await fetch(`${BASE}/api/v1/account`, { headers })).json()).wallet,
+      find: (id: string) => fetch(`${BASE}/api/v1/wallet?id=${id}`, { headers }),
+      act: (body: object, origin = BASE) => fetch(`${BASE}/api/v1/wallet`, { method: "POST", headers: { ...headers, origin }, body: JSON.stringify(body) }),
+    };
+  });
+  const shop = (await merchant.wallet()).tag, person = (await customer.wallet()).tag;
+  assert.deepEqual((await (await customer.find(shop)).json()).party, { name: "Test Store", tag: shop });
+  assert.equal((await customer.find("ZZZZZZZZ")).status, 400);
+  const send = { action: "send", key: randomUUID(), to: shop, amount: "50.25" };
+  const twice = await Promise.all([customer.act(send), customer.act(send)]);
+  assert.deepEqual(twice.map((r) => r.status), [200, 200], "a double tap is accepted");
+  assert.equal((await customer.wallet()).balance, "149.75", "and paid once");
+  assert.equal((await customer.act({ ...send, key: randomUUID(), amount: "500" })).status, 402);
+  assert.equal((await customer.act({ ...send, key: randomUUID() }, "https://other.example")).status, 403);
+  assert.equal((await customer.act({ ...send, key: randomUUID(), from: person })).status, 400, "the payer cannot be supplied");
+  assert.equal((await merchant.act({ action: "request", key: randomUUID(), to: person, amount: "20" })).status, 200);
+  const [request] = (await customer.wallet()).requests;
+  assert.equal(request.party.name, "Test Store");
+  assert.equal((await merchant.act({ action: "pay", request: request.id })).status, 403, "only the payer can pay a request");
+  assert.equal((await customer.act({ action: "pay", request: request.id })).status, 200);
+  const bill = await customer.act({ action: "bill", key: randomUUID(), biller: "lesco", reference: "12345678901234", amount: "29.75" });
+  const after = (await bill.json()).wallet;
+  assert.equal(after.balance, "100.00");
+  assert.deepEqual(after.activity.map((m: { label: string; amount: string }) => `${m.label} ${m.amount}`), ["LESCO -29.75", "Test Store -20.00", "Test Store -50.25", "Signup bonus 200.00"]);
+  assert.equal(JSON.stringify(after).includes("12345678901234"), false, "the full bill reference is not returned");
+  assert.equal((await merchant.wallet()).balance, "270.25");
+
   for (const cookie of sessions) {
     const logout = await fetch(`${BASE}/api/v1/session`, { method: "DELETE", headers: { cookie, origin: BASE } });
     assert.equal(logout.status, 200);
@@ -63,6 +94,8 @@ test("customer and merchant signup persist exactly one bonus across web and bear
 });
 
 test("account endpoints reject anonymous access and session writes require the same origin", async () => {
+  assert.equal((await fetch(`${BASE}/api/v1/wallet?id=K7QM2XPD`)).status, 401);
+  assert.equal((await fetch(`${BASE}/api/v1/wallet`, { method: "POST", body: "{}" })).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/account`)).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/account`, { method: "POST", body: "{}" })).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/session`, { method: "POST", headers: { origin: "https://other.example" }, body: "{}" })).status, 403);

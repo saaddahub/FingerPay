@@ -512,6 +512,9 @@ All routes live under `/api/v1`, take JSON bodies validated by zod, and map erro
 | `POST /branch/customers/lookup` · `POST /branch/customers/{id}/thumb-lock` | branch (AAL2) | `api_find_customer` · `api_set_thumb_lock` |
 | `GET /bank/disputes` · `POST /bank/disputes/{id}/refund-request` · `POST /bank/refunds/{id}/decision` | branch/bank (AAL2) | `api_open_disputes` · `api_request_refund` · `api_decide_refund` |
 | `GET /bank/audit` · `GET /bank/integrity` | admin/auditor (AAL2) | `api_audit_tail` · `api_verify_integrity` |
+| `GET /account` · `POST /account` | signed-in demo user | `api_signup_wallet`, `api_wallet_activity`, `api_wallet_requests`, `api_wallet_billers` · `api_complete_signup` |
+| `GET /wallet?id=` | signed-in demo user | `api_wallet_lookup` (name behind a FingerPay ID) |
+| `POST /wallet` (`send`, `request`, `bill`, `pay`, `decline`, `cancel`) | signed-in demo user, same origin | `api_wallet_send` · `api_wallet_request` · `api_wallet_pay_bill` · `api_wallet_answer_request` |
 | `POST /sms/inbound` | SMS provider (HMAC-signed webhook) | `api_sms_reply` |
 | `GET /demo/finger-tray` · `GET /demo/sms-feed` · `POST /demo/sms/{id}/reply` | demo mode + staff session | `api_demo_finger_tray` · `api_sms_feed` (as demo observer) · `api_sms_reply` |
 
@@ -523,6 +526,7 @@ All routes live under `/api/v1`, take JSON bodies validated by zod, and map erro
 | Open charge | 60/min per terminal |
 | NADRA verify and enrollment | 30/hour per officer |
 | CSV export | 10/min per user |
+| Demo wallet: any call · ID lookup · money action | 30/min · 15/min · 15/min per user |
 | Health check | 60/min per IP |
 | Login | Supabase's own limits + Turnstile |
 
