@@ -11,7 +11,8 @@ Both roles provide full name, Pakistani mobile number, date of birth, occupation
 1. Apply `supabase/migrations/20261121000100_fp_signup.sql` to the target demo database through the normal migration workflow. It adds private profile and signup-credit tables; it does not modify existing bank accounts or payments.
 2. Enable email/password signup in that demo project's Supabase Auth settings. `supabase/config.toml` enables it for local stacks only; it does not change a hosted project. Keep hosted email confirmation and provider rate limits enabled. The UI handles confirmation by asking the user to confirm and then sign in.
 3. Run the web server with the existing database role and encryption keys. Set `FP_DEMO_SIGNUP=true` to enable the demo wallets independently of simulated fingerprint checkout. Local setups that omit the flag inherit `FP_DEMO_MODE`.
-4. Build both Android variants using the commands in `android/README.md`, pointing them at that same backend.
+4. Apply `supabase/migrations/20261227000100_fp_demo_wallet.sql` **before** deploying the web code that uses it: the new code reads columns and functions that only exist after it. Code deployed before the migration keeps working after it. It opens a wallet with its PKR 200 for every existing signup.
+5. Build both Android variants using the commands in `android/README.md`, pointing them at that same backend.
 
 No hosted migration or Auth setting is applied automatically by this code change. Existing accounts and encryption keys must be retained.
 
@@ -19,11 +20,14 @@ No hosted migration or Auth setting is applied automatically by this code change
 
 - Profile completion credits PKR 200 once per Supabase Auth account, for either role. One account has one role; switching apps does not create a second credit.
 - The database transaction writes the encrypted profile and immutable bonus entry together. Primary keys serialize duplicate/concurrent requests. Retrying preserves the original details and credit.
-- Demo credit is not spendable, transferable or withdrawable. It never enters `fp.accounts` or `fp.journal_entries`. The wallet displays the persisted credit and its creation date, without invented payment history.
+- Demo money can be sent to another demo wallet, requested, and used to pay simulated billers. It can never be withdrawn or reach a bank account: it sits in the ledger in its own account kinds (`DEMO_WALLET`, `DEMO_BILLER`, `DEMO_ISSUANCE`), and `fp.wallet_move` refuses any other kind.
+- Every payment is one balanced journal posted by `fp.post_journal`, carries a client-made UUID key so a retry or double tap pays once, and cannot overdraw a wallet. The payer is always the signed-in user, never a value from the request.
+- People find each other by **FingerPay ID**, a random 8-character code. It is not derived from the phone number, which is unverified. The sender sees a first name and initial, or the shop name, before paying.
+- Billers are simulated. Only the last 4 digits of a bill reference are stored.
 - Personal/business details are AES-GCM encrypted with the existing server keyring, bound to the profile's Auth user ID. The server verifies the Supabase session on each read/write. Clients cannot supply an owner ID, balance or staff role.
 - Self-service merchants do not become `fp.staff`; terminal access still requires the existing provisioning process. Existing merchant staff retain their Android terminal screens.
 - This is a per-account demo promotion, not verified-person uniqueness. A real-money promotion would require identity verification and an abuse/funding policy before implementation.
 
 ## Verification
 
-`npm run test:unit` covers profile/credential validation. `npm run test:db` covers retries, fixed credit, profile immutability on retries, restricted access and separation from the bank ledger. `npm run test:http` includes local-stack signup tests using both cookie and bearer sessions, including concurrent completion; it deliberately skips creating test users on hosted Supabase projects. Android unit tests check customer request serialization and separate application identities.
+`npm run test:unit` covers profile/credential validation. `npm run test:db` covers retries, fixed credit, profile immutability on retries, restricted access, separation from the bank ledger, and the wallet's sends, requests, bills, double taps and overdrafts. `npm run test:http` includes local-stack signup tests using both cookie and bearer sessions, including concurrent completion, and moves money between the two new wallets; it deliberately skips creating test users on hosted Supabase projects. Android unit tests check customer request serialization and separate application identities.

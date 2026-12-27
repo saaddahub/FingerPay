@@ -139,6 +139,10 @@ class Api(private val store: SecureStore, private val keys: TerminalKeys) {
     suspend fun completeAccount(profile: AccountProfile): AccountResponse =
         call("POST", "/api/v1/account", json.encodeToString(AccountProfile.serializer(), profile))
 
+    suspend fun lookup(tag: String): Party = call<PartyResponse>("GET", "/api/v1/wallet?id=$tag").party
+    suspend fun wallet(action: Map<String, String>): WalletResult =
+        call("POST", "/api/v1/wallet", JsonObject(action.mapValues { JsonPrimitive(it.value) }).toString())
+
     suspend fun signOut() {
         session?.let { s -> runCatching { send(Request.Builder().url("${BuildConfig.SUPABASE_URL}/auth/v1/logout").post(ByteArray(0).toRequestBody()).header("apikey", BuildConfig.SUPABASE_ANON_KEY).header("Authorization", "Bearer ${s.accessToken}").build()) } }
         session = null

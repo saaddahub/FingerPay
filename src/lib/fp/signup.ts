@@ -30,13 +30,39 @@ export const signupProfileSchema = z.discriminatedUnion("accountType", [
 ]);
 
 export type SignupProfile = z.infer<typeof signupProfileSchema>;
+type Party = { name: string; tag: string };
 export type DemoWallet = {
   profile: SignupProfile;
   balance: string;
   currency: "PKR";
   demo: true;
-  activity: { label: string; amount: string; createdAt: string }[];
+  tag: string;
+  monthIn: string;
+  monthOut: string;
+  /** Newest first; amounts are signed (+ in, - out). */
+  activity: { id: string; kind: "credit" | "transfer" | "bill"; label: string; party: Party | null; referenceLast4: string | null; amount: string; balanceAfter: string; createdAt: string }[];
+  /** Open requests only. incoming = someone is asking this wallet to pay. */
+  requests: { id: string; incoming: boolean; amount: string; party: Party; createdAt: string }[];
+  billers: { code: string; name: string; category: "electricity" | "gas" | "internet" | "mobile"; referenceLabel: string; referenceDigits: number }[];
 };
+
+/** What other people see: a shop's name, or "Ayesha K." for a person. */
+export function partyName(profile: SignupProfile): string {
+  if (profile.accountType === "merchant") return profile.businessName;
+  const [first, ...rest] = profile.fullName.split(/\s+/);
+  return rest.length ? `${first} ${[...rest.at(-1)!][0].toUpperCase()}.` : first;
+}
+
+/** Shown as "K7QM 2XPD"; typed with or without spaces, in any case. */
+export const walletTag = z.string().transform((v) => v.replace(/[\s-]/g, "").toUpperCase()).pipe(z.string().regex(/^[2-9A-HJ-NP-Z]{8}$/));
+const amount = z.string().regex(/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/);
+export const walletActionSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("send"), key: z.uuid(), to: walletTag, amount }),
+  z.strictObject({ action: z.literal("request"), key: z.uuid(), to: walletTag, amount }),
+  z.strictObject({ action: z.literal("bill"), key: z.uuid(), biller: z.string().max(30), reference: z.string().regex(/^\d{6,20}$/), amount }),
+  z.strictObject({ action: z.enum(["pay", "decline", "cancel"]), request: z.uuid() }),
+]);
+export type WalletAction = z.input<typeof walletActionSchema>;
 
 export const credentialsSchema = z.strictObject({
   action: z.enum(["signup", "login", "verify", "resend"]),

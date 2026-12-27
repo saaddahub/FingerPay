@@ -4,12 +4,16 @@ import android.app.Application
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import pk.fingerpay.terminal.data.Api
 import pk.fingerpay.terminal.data.AccountProfile
 import pk.fingerpay.terminal.data.AccountResponse
@@ -17,6 +21,7 @@ import pk.fingerpay.terminal.data.ApiException
 import pk.fingerpay.terminal.data.Charge
 import pk.fingerpay.terminal.data.Me
 import pk.fingerpay.terminal.data.OfflineException
+import pk.fingerpay.terminal.data.Party
 import pk.fingerpay.terminal.data.Sale
 import pk.fingerpay.terminal.data.SecureStore
 import pk.fingerpay.terminal.data.Shopper
@@ -25,6 +30,7 @@ import pk.fingerpay.terminal.data.Summary
 import pk.fingerpay.terminal.data.TerminalKeys
 import pk.fingerpay.terminal.data.TerminalSelf
 import pk.fingerpay.terminal.data.ThumbResult
+import pk.fingerpay.terminal.data.WalletResult
 import java.time.Instant
 
 enum class Screen { Loading, SignIn, Profile, Wallet, Pair, Main }
@@ -180,10 +186,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(busy = false, account = account, screen = Screen.Wallet) }
     }
 
-    fun refreshAccount() = launchSafely {
-        _state.update { it.copy(busy = true, notice = null) }
-        val account = api.account()
-        _state.update { it.copy(busy = false, account = account) }
+    // One wallet call at a time, so an older refresh can never overwrite the balance after a payment.
+    private val walletLock = Mutex()
+
+    /** Quiet: a missed refresh keeps the last figures and the next one tries again. */
+    suspend fun refreshAccount() {
+        if (!walletLock.tryLock()) return
+        try {
+            attempt { api.account() }.onSuccess { account -> _state.update { it.copy(account = account) } }
+        } finally { walletLock.unlock() }
+    }
+
+    suspend fun lookup(tag: String): Result<Party> = attempt { api.lookup(tag) }
+
+    /** Runs to the end even if the screen goes away; the caller's key makes a retry safe. */
+    suspend fun wallet(action: Map<String, String>): Result<WalletResult> = viewModelScope.async {
+        attempt {
+            walletLock.withLock {
+                api.wallet(action).also { r -> _state.update { it.copy(account = it.account?.copy(wallet = r.wallet)) } }
+            }
+        }
+    }.await()
+
+    private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is ApiException && e.status == 401) signOut()
+        Result.failure(e)
     }
 
     fun pair(label: String) = launchSafely {
