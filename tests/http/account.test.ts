@@ -1,20 +1,23 @@
 // Runs against the isolated local Supabase stack in CI; never creates accounts on a hosted project.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 process.loadEnvFile(".env.local");
 const BASE = process.env.FP_TEST_BASE_URL ?? "http://127.0.0.1:3000";
 const local = ["127.0.0.1", "localhost"].includes(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname);
-const personal = { fullName: "Signup Test", phone: "03001234567", dateOfBirth: "2000-01-31", occupation: "Student", address: "12 Test Street", city: "Lahore", postalCode: "54000", consent: true };
+const personal = { fullName: "Signup Test", dateOfBirth: "2000-01-31", occupation: "Student", address: "12 Test Street", city: "Lahore", postalCode: "54000", consent: true };
 
 test("customer and merchant signup persist exactly one bonus across web and bearer sessions", { skip: !local }, async () => {
   let customerCookie = "";
   const sessions: string[] = [];
+  // Fresh numbers each run: a number shared with an earlier run's wallet is refused on purpose.
+  const phones = [0, 1].map(() => `03${String(randomInt(1e9)).padStart(9, "0")}`), emails: string[] = [];
   for (const accountType of ["customer", "merchant"]) {
     const email = `signup-${randomUUID()}@fingerpay.test`;
     const password = `Test-${randomUUID()}`;
+    const phone = phones[emails.push(email) - 1];
     const signup = await fetch(`${BASE}/api/v1/session`, {
       method: "POST", headers: { "content-type": "application/json", origin: BASE },
       body: JSON.stringify({ action: "signup", email, password }),
@@ -27,7 +30,7 @@ test("customer and merchant signup persist exactly one bonus across web and bear
     const headers = { cookie, origin: BASE, "content-type": "application/json" };
     const incomplete = await fetch(`${BASE}/api/v1/account`, { headers });
     assert.equal((await incomplete.json()).wallet, null);
-    const profile = { ...personal, accountType, ...(accountType === "merchant" ? { businessName: "Test Store", businessType: "Grocery", businessAddress: "25 Test Road", businessCity: "Lahore", registrationNumber: "" } : {}) };
+    const profile = { ...personal, phone, accountType, ...(accountType === "merchant" ? { businessName: "Test Store", businessType: "Grocery", businessAddress: "25 Test Road", businessCity: "Lahore", registrationNumber: "" } : {}) };
     const create = () => fetch(`${BASE}/api/v1/account`, { method: "POST", headers, body: JSON.stringify(profile) });
     const results = await Promise.all([create(), create()]);
     for (const result of results) {
@@ -61,13 +64,16 @@ test("customer and merchant signup persist exactly one bonus across web and bear
     const headers = { cookie, origin: BASE, "content-type": "application/json" };
     return {
       wallet: async () => (await (await fetch(`${BASE}/api/v1/account`, { headers })).json()).wallet,
-      find: (id: string) => fetch(`${BASE}/api/v1/wallet?id=${id}`, { headers }),
+      find: (to: string) => fetch(`${BASE}/api/v1/wallet`, { method: "POST", headers, body: JSON.stringify({ action: "find", to }) }),
       act: (body: object, origin = BASE) => fetch(`${BASE}/api/v1/wallet`, { method: "POST", headers: { ...headers, origin }, body: JSON.stringify(body) }),
     };
   });
   const shop = (await merchant.wallet()).tag, person = (await customer.wallet()).tag;
   assert.deepEqual((await (await customer.find(shop)).json()).party, { name: "Test Store", tag: shop });
-  assert.equal((await customer.find("ZZZZZZZZ")).status, 400);
+  for (const contact of [`+92${phones[1].slice(1)}`, emails[1].toUpperCase()]) {
+    assert.deepEqual((await (await customer.find(contact)).json()).party, { name: "Test Store", tag: shop }, contact);
+  }
+  for (const nobody of ["ZZZZZZZZ", "nobody@fingerpay.test", phones[0], emails[0], "0300"]) assert.equal((await customer.find(nobody)).status, 400, nobody);
   const send = { action: "send", key: randomUUID(), to: shop, amount: "50.25" };
   const twice = await Promise.all([customer.act(send), customer.act(send)]);
   assert.deepEqual(twice.map((r) => r.status), [200, 200], "a double tap is accepted");
@@ -94,7 +100,6 @@ test("customer and merchant signup persist exactly one bonus across web and bear
 });
 
 test("account endpoints reject anonymous access and session writes require the same origin", async () => {
-  assert.equal((await fetch(`${BASE}/api/v1/wallet?id=K7QM2XPD`)).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/wallet`, { method: "POST", body: "{}" })).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/account`)).status, 401);
   assert.equal((await fetch(`${BASE}/api/v1/account`, { method: "POST", body: "{}" })).status, 401);

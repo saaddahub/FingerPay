@@ -386,7 +386,7 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
         <BottomSheet isOpen={sheet === "Receive"} onOpenChange={(o) => { if (!o) setSheet(null); }} label="Receive money" height="hug" className={w.sheet}>
           <VStack gap={3}>
             <Heading level={2} color="inherit">Receive money.</Heading>
-            <Text color="inherit">Give this ID to the person paying you. Money arrives here in seconds.</Text>
+            <Text color="inherit">Give this ID to the person paying you. They can also use your mobile number or email.</Text>
             <p className={s.tag}>{showTag(wallet.tag)}</p>
             <button type="button" className={w.chargeButton} onClick={shareTag}>Share my ID</button>
             <Button label="Copy ID" variant="secondary" onClick={copyTag} />

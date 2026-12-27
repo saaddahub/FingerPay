@@ -188,6 +188,7 @@ FingerPay/
 |---|---|---|---|
 | PII (full name, CNIC, phone, account no.) | AES-256-GCM, 96-bit random nonce, AAD = `fp:v1:<table>:<column>:<row id>` | `FP_KEYRING` (versioned, rotatable) | `0x01 ‖ key version (2 B) ‖ nonce (12 B) ‖ ciphertext ‖ tag (16 B)` |
 | CNIC / account number lookup ("blind index") | HMAC-SHA256 over the normalized value (13 CNIC digits; account no. uppercased, no spaces) | `FP_LOOKUP_KEY` (long-lived) | 32 bytes, `UNIQUE` |
+| Mobile number lookup (demo wallet) | HMAC-SHA256 over the number as `03XXXXXXXXX` | subkey of `FP_LOOKUP_KEY` (`phone-idx-v1`) | 32 bytes, not unique: numbers are unverified |
 | Thumb lookup | HMAC-SHA256 over the capture token | subkey of `FP_LOOKUP_KEY` (`thumb-v1`), version in `thumb_key_version` | 32 bytes, `UNIQUE` |
 | Demo thumb token | HMAC-SHA256(`FP_DEMO_KEY`, `"cust:" + customer_id`); "unregistered" = 32 random bytes | `FP_DEMO_KEY` (demo deployments only) | never stored |
 
@@ -195,7 +196,7 @@ FingerPay/
 - The AAD binds each ciphertext to its row and column. Copying Ayesha's encrypted CNIC into Bilal's row fails decryption.
 - **Rotation:**
   - Encryption keys rotate by adding a version and re-encrypting lazily on read, or by batch.
-  - CNIC and account indexes can be rebuilt by decrypting.
+  - CNIC, account and mobile number indexes can be rebuilt by decrypting.
   - Thumb lookups **cannot** be rebuilt, because the tokens are never stored. Instead, on a successful tap under the old key version, the server recomputes the lookup under the new version (lazy migration).
 - **Where the keys live:** Vercel environment variables marked *Sensitive*, and a local `.env.local` (gitignored). `shortcut: keys held in env vars; move to a cloud KMS with envelope encryption before any real customer data.`
 - Node's built-in `crypto` covers all of this. No crypto dependency is added.
@@ -513,7 +514,7 @@ All routes live under `/api/v1`, take JSON bodies validated by zod, and map erro
 | `GET /bank/disputes` · `POST /bank/disputes/{id}/refund-request` · `POST /bank/refunds/{id}/decision` | branch/bank (AAL2) | `api_open_disputes` · `api_request_refund` · `api_decide_refund` |
 | `GET /bank/audit` · `GET /bank/integrity` | admin/auditor (AAL2) | `api_audit_tail` · `api_verify_integrity` |
 | `GET /account` · `POST /account` | signed-in demo user | `api_signup_wallet`, `api_wallet_activity`, `api_wallet_requests`, `api_wallet_billers` · `api_complete_signup` |
-| `GET /wallet?id=` | signed-in demo user | `api_wallet_lookup` (name behind a FingerPay ID) |
+| `POST /wallet` (`find`) | signed-in demo user, same origin | `api_wallet_lookup` · `api_wallet_find` (name behind a FingerPay ID · mobile number or email) |
 | `POST /wallet` (`send`, `request`, `bill`, `pay`, `decline`, `cancel`) | signed-in demo user, same origin | `api_wallet_send` · `api_wallet_request` · `api_wallet_pay_bill` · `api_wallet_answer_request` |
 | `POST /sms/inbound` | SMS provider (HMAC-signed webhook) | `api_sms_reply` |
 | `GET /demo/finger-tray` · `GET /demo/sms-feed` · `POST /demo/sms/{id}/reply` | demo mode + staff session | `api_demo_finger_tray` · `api_sms_feed` (as demo observer) · `api_sms_reply` |
@@ -526,7 +527,7 @@ All routes live under `/api/v1`, take JSON bodies validated by zod, and map erro
 | Open charge | 60/min per terminal |
 | NADRA verify and enrollment | 30/hour per officer |
 | CSV export | 10/min per user |
-| Demo wallet: any call · ID lookup · money action | 30/min · 15/min · 15/min per user |
+| Demo wallet: any call · lookup or money action · lookup by mobile number or email | 30/min · 15/min · 20/hour per user |
 | Health check | 60/min per IP |
 | Login | Supabase's own limits + Turnstile |
 
@@ -580,6 +581,7 @@ Each milestone has functional acceptance criteria **and** a security gate. Nothi
 - **Production:** an L1-class secure scanner SDK with presentation-attack detection.
 - The offline banner works with no network at all.
 - Cashier signs in with Supabase Auth (PKCE). The phone's own fingerprint sensor only unlocks the app; it never takes payments.
+- **Exception, demo money only:** the separate FingerPay Demo app (`android/app/src/demo`) uses the phone's own sensor in place of a scanner. Android only reports that *a* saved finger matched, not whose, and gives no fingerprint data. A match lets the phone use the payer's own signed-in demo wallet, which is why it could never replace the scanner in a real shop.
 
 ---
 

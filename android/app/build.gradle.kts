@@ -24,8 +24,8 @@ android {
         applicationId = "pk.fingerpay.terminal"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "API_BASE_URL", "\"${prop("fp.apiBaseUrl", "http://10.0.2.2:3000")}\"")
         buildConfigField("String", "SUPABASE_URL", "\"${prop("fp.supabaseUrl", "http://10.0.2.2:54321")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("fp.supabaseAnonKey", "")}\"")
@@ -43,6 +43,13 @@ android {
             applicationId = "pk.fingerpay.customer"
             buildConfigField("String", "ACCOUNT_TYPE", "\"customer\"")
             resValue("string", "app_name", "FingerPay Customer")
+        }
+        // Live demos on any phone with a fingerprint reader (src/demo). Simulated money only.
+        create("demo") {
+            dimension = "audience"
+            applicationId = "pk.fingerpay.demo"
+            buildConfigField("String", "ACCOUNT_TYPE", "\"demo\"")
+            resValue("string", "app_name", "FingerPay Demo")
         }
     }
 

@@ -135,7 +135,7 @@ private fun WelcomeCredit() {
 }
 
 @Composable
-private fun SignupField(
+internal fun SignupField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -363,7 +363,7 @@ fun AccountDetailsScreen(state: UiState, onComplete: (AccountProfile) -> Unit, c
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Checkbox(checked = consent, onCheckedChange = null, enabled = !state.busy)
-            Text("Save my details for this demo. I understand the PKR 200 credit has no cash value.", style = Type.body, color = Fp.ink)
+            Text("Save my details for this demo. Other users can find me by my mobile number or email, and see only ${if (isMerchant) "my shop's name" else "my first name and initial"}. I understand the PKR 200 credit has no cash value.", style = Type.body, color = Fp.ink)
         }
     }
 }

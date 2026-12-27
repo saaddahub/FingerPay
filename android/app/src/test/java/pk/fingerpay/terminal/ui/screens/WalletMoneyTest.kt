@@ -30,6 +30,12 @@ class WalletMoneyTest {
         assertEquals("ABC", cleanTag("0a1bIOc"))
     }
 
+    @Test fun mobileNumbersKeepOneForm() {
+        for (v in listOf("03001234567", "+92 300 1234567", "0092-300-1234567", "0300 123 4567 89")) assertEquals(v, "03001234567", cleanPhone(v))
+        assertEquals("03001234567", "923001234567".fold("") { v, k -> cleanPhone(v + k) })
+        assertEquals("", cleanPhone("abc"))
+    }
+
     @Test fun anUnconfirmedPaymentSaysRetryIsSafe() {
         val unknown = "We couldn't confirm the payment. Try again: you won't be charged twice."
         assertEquals(unknown, walletError(OfflineException(Exception()), spends = true))

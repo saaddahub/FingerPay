@@ -34,7 +34,7 @@ export function parseBody<T extends z.ZodType>(text: string, schema: T): z.infer
     throw new HttpError(400, "INVALID_JSON", "body must be JSON");
   }
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) throw new HttpError(400, "INVALID_BODY", "body does not match the expected shape");
+  if (!parsed.success) throw new HttpError(400, "INVALID_BODY", "Check what you typed, then try again.");
   return parsed.data;
 }
 

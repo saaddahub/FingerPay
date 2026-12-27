@@ -19,7 +19,7 @@ class AccountTest {
     }
 
     @Test fun appsHaveDistinctIdentities() {
-        assertTrue(BuildConfig.ACCOUNT_TYPE in listOf("customer", "merchant"))
-        assertTrue(BuildConfig.APPLICATION_ID.startsWith(if (BuildConfig.ACCOUNT_TYPE == "customer") "pk.fingerpay.customer" else "pk.fingerpay.terminal"))
+        assertTrue(BuildConfig.ACCOUNT_TYPE in listOf("customer", "merchant", "demo"))
+        assertTrue(BuildConfig.APPLICATION_ID.startsWith(when (BuildConfig.ACCOUNT_TYPE) { "customer" -> "pk.fingerpay.customer"; "demo" -> "pk.fingerpay.demo"; else -> "pk.fingerpay.terminal" }))
     }
 }

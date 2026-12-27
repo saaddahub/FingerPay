@@ -27,6 +27,12 @@ export function press(value: string, key: string): string {
 
 export const showTag = (tag: string) => `${tag.slice(0, 4)} ${tag.slice(4)}`;
 
+/** A mobile number as typed or pasted, kept as 03001234567: "+92 300 1234567" loses its country code. */
+export function cleanPhone(typed: string): string {
+  const digits = typed.replace(/\D/g, "").replace(/^00/, "");
+  return (digits.startsWith("92") ? `0${digits.slice(2)}` : digits).slice(0, 11);
+}
+
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -38,7 +44,7 @@ export class WalletError extends Error {
 const FRIENDLY: Record<number, string> = {
   402: "You don't have enough balance for this.",
   423: "This wallet is frozen, so no money can move.",
-  429: "Too many tries. Wait a minute, then try again.",
+  429: "Too many tries. Wait a while, then try again.",
   500: "Something went wrong on our side. Try again.",
 };
 

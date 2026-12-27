@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import {
-  accountIndex, cnicIndex, decryptPii, demoThumbToken, encryptPii, parseKeyring, thumbLookup, type Aad,
+  accountIndex, cnicIndex, decryptPii, demoThumbToken, encryptPii, parseKeyring, phoneIndex, thumbLookup, type Aad,
 } from "./crypto.ts";
 
 const k = () => randomBytes(32).toString("base64");
@@ -51,6 +51,9 @@ test("blind indexes normalize and are purpose-separated", () => {
   assert.deepEqual(cnicIndex(lk, "35202-1122334-6"), cnicIndex(lk, "3520211223346"));
   assert.deepEqual(accountIndex(lk, " abl-sal-998877665 "), accountIndex(lk, "ABL-SAL-998877665"));
   assert.equal(cnicIndex(lk, "3520211223346").length, 32);
+  assert.deepEqual(phoneIndex(lk, "+923001234567"), phoneIndex(lk, "03001234567"));
+  assert.notDeepEqual(phoneIndex(lk, "03001234567"), phoneIndex(randomBytes(32), "03001234567"));
+  assert.throws(() => phoneIndex(lk, "12345"));
   const token = Buffer.from("3520211223346");
   assert.notDeepEqual(thumbLookup(lk, Buffer.concat([token, token])), cnicIndex(lk, "3520211223346"));
 });

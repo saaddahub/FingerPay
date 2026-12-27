@@ -21,7 +21,7 @@ export function DownloadPage() {
             Get FingerPay for Android.
           </h1>
           <p className={`${p.heroLead} two-tone t-lead`}>
-            <strong>Two builds. One counter loop.</strong> Install the APKs on any Android 9+ phone with a fingerprint
+            <strong>Three builds. One counter loop.</strong> Install the APKs on any Android 9+ phone with a fingerprint
             sensor, or open the simulator in your browser.
           </p>
           <div className={p.heroActions}>
@@ -69,7 +69,7 @@ export function DownloadPage() {
               <h3 className={p.streamTitle}>Merchant terminal</h3>
               <p className={`${p.streamDesc} two-tone t-lead`}>
                 <strong>Turns the shopkeeper’s phone into a paired counter till.</strong> Hardware ECDSA P-256 request
-                signing, BiometricPrompt thumb capture, instant Settled screen, and one-tap terminal freeze.
+                signing, instant Settled screen, and one-tap terminal freeze.
               </p>
               <dl className={p.specList}>
                 <div className={p.specLine}>
@@ -80,6 +80,25 @@ export function DownloadPage() {
               <div>
                 <a className={p.ctaDark} href="/downloads/fingerpay-merchant.apk" download>
                   Download Merchant APK <Icon name="arrow-right" />
+                </a>
+              </div>
+            </article>
+
+            <article className={p.streamItem}>
+              <h3 className={p.streamTitle}>Demo app</h3>
+              <p className={`${p.streamDesc} two-tone t-lead`}>
+                <strong>Charge, then pay with a thumb, on one phone.</strong> Uses the phone&rsquo;s own fingerprint
+                reader in place of the counter scanner. Works without internet, with demo money only.
+              </p>
+              <dl className={p.specList}>
+                <div className={p.specLine}>
+                  <dt className={p.specKey}>Package</dt>
+                  <dd className={p.specVal}>fingerpay-demo.apk · Android 9+ with a fingerprint reader</dd>
+                </div>
+              </dl>
+              <div>
+                <a className={p.ctaDark} href="/downloads/fingerpay-demo.apk" download>
+                  Download Demo APK <Icon name="arrow-right" />
                 </a>
               </div>
             </article>

@@ -2,21 +2,10 @@ import type { NextRequest } from "next/server";
 import { db } from "@/lib/fp/db";
 import { HttpError } from "@/lib/fp/errors";
 import { handle, ok, parseBody, rateLimit } from "@/lib/fp/route";
-import { walletActionSchema, walletTag } from "@/lib/fp/signup";
+import { walletActionSchema } from "@/lib/fp/signup";
 import { accountUser, lookup, readWallet, sameOrigin } from "@/lib/fp/wallet";
 
 export const dynamic = "force-dynamic";
-
-/** Who is behind a FingerPay ID, so the sender sees a name before paying. */
-export function GET(request: NextRequest) {
-  return handle("wallet.lookup", async () => {
-    const user = await accountUser(request);
-    await rateLimit(`wallet-lookup:${user.id}`, 60, 15);
-    const tag = walletTag.safeParse(request.nextUrl.searchParams.get("id"));
-    if (!tag.success) throw new HttpError(400, "INVALID_ID", "A FingerPay ID has 8 letters and numbers.");
-    return ok({ party: await lookup(user.id, tag.data) });
-  });
-}
 
 export function POST(request: NextRequest) {
   return handle("wallet.action", async () => {
@@ -26,6 +15,8 @@ export function POST(request: NextRequest) {
     const body = await request.text();
     if (body.length > 1024) throw new HttpError(413, "BODY_TOO_LARGE", "Request is too long.");
     const input = parseBody(body, walletActionSchema);
+    // In the body, not the URL: phone numbers and emails must not reach access logs.
+    if (input.action === "find") return ok({ party: await lookup(user.id, input.to) });
     const sql = db();
     // The database takes the payer from the session user, never from the request body.
     let id: string | undefined;

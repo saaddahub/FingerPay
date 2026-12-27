@@ -197,7 +197,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } finally { walletLock.unlock() }
     }
 
-    suspend fun lookup(tag: String): Result<Party> = attempt { api.lookup(tag) }
+    suspend fun lookup(to: String): Result<Party> = attempt { api.lookup(to) }
 
     /** Runs to the end even if the screen goes away; the caller's key makes a retry safe. */
     suspend fun wallet(action: Map<String, String>): Result<WalletResult> = viewModelScope.async {
