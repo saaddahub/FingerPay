@@ -8,6 +8,7 @@ import "@astryxdesign/theme-neutral/theme.css";
 import "@astryxdesign/theme-neutral/fonts.css";
 import {fingerpayTheme as _astryxTheme1} from "./themes/fingerpay/fingerpay.js";
 import "./themes/fingerpay/fingerpay.css";
+import "./themes/fingerpay/fingerpay.fonts.css";
 
 export const themes = {
   "neutral": _astryxTheme0,

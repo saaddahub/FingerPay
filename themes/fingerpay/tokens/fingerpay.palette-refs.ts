@@ -4,16 +4,16 @@
 // prettier-ignore
 export const fingerpayPaletteRefs = {
   neutral: {
-    light: {0: '#000000', 45: '#716b65', 60: '#95908a', 95: '#f3f0ed', 100: '#ffffff'},
-    dark: {5: '#12100f', 10: '#1e1b19', 35: '#59534e', 65: '#a29d98', 100: '#ffffff'},
+    light: {0: '#000000', 5: '#13100f', 45: '#716b65', 60: '#95908a', 100: '#ffffff'},
+    dark: {5: '#12100f', 35: '#59534e', 65: '#a29d98', 80: '#cac6c1', 100: '#ffffff'},
   },
   accent: {
     light: {35: '#205282'},
-    dark: {80: '#99ccff'},
+    dark: {75: '#87bef6'},
   },
   success: {
     light: {25: '#054c28', 35: '#1b683e', 80: '#a3d5b3', 85: '#b6e1c3'},
-    dark: {65: '#73ae87', 75: '#96c6a5', 80: '#a8d3b6'},
+    dark: {65: '#73ae87', 70: '#84ba96', 75: '#96c6a5', 80: '#a8d3b6'},
   },
   warning: {
     light: {25: '#503600', 35: '#6d4b00', 80: '#eeb859', 85: '#f9c978'},
