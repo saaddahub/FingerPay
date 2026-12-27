@@ -16,8 +16,10 @@ import { InkField } from "@/site/ink/ink";
 import { Glyph, type GlyphName } from "../mobile/parts";
 import w from "../mobile/wallet.module.css";
 import { WalletFlow, type Flow } from "./wallet-flow";
+import { ProfileOptions, ProfileSheet, type Option } from "./wallet-profile";
 import { call, dateTime, fmt, paisa, showTag, spring, WalletError } from "./wallet-money";
 import s from "./wallet-home.module.css";
+import p from "./wallet-split.module.css";
 
 // The signed-in customer and merchant wallet: the original card-stack wallet (docs/design/archive/wallet-v1) in the
 // website's Paper & Ink look, on the real demo ledger: every figure here comes from /api/v1/account and /api/v1/wallet.
@@ -37,7 +39,7 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <Theme theme={themes.fingerpay} mode="light">
       <MotionConfig reducedMotion="user">
-        <main className={`${w.stage} ${s.full}`}><InkField />{children}</main>
+        <main className={`${w.stage} ${s.full} ${p.split}`}><InkField />{children}</main>
       </MotionConfig>
     </Theme>
   );
@@ -47,7 +49,7 @@ export function WalletSkeleton() {
   return (
     <Shell>
       <section className={w.device} aria-busy="true" aria-label="Opening your wallet">
-        <section className={`${w.scroll} ${s.skeleton}`}>
+        <section data-tab="Home" className={`${w.scroll} ${p.scroll} ${s.skeleton}`}>
           <span className={s.boneHeader} /><span className={s.boneBalance} /><span className={s.boneCard} />
           <span className={s.boneActions}><i /><i /><i /><i /></span>
           <span className={s.boneRow} /><span className={s.boneRow} />
@@ -86,10 +88,15 @@ function MoveRow({ move, hidden, onOpen }: { move: Move; hidden: boolean; onOpen
         <strong className={s.clip}>{move.label}</strong>
         <small>{move.kind === "bill" ? "Bill" : move.kind === "credit" ? "Demo credit" : credit ? "Received" : "Sent"} · {dateTime(move.createdAt)}</small>
       </span>
-      <span className={w.rowAmount}>{hidden ? "••••" : `${credit ? "+" : "−"}PKR ${fmt(move.amount)}`}</span>
+      <span className={`${w.rowAmount} ${p.money}`}>{hidden ? "••••" : `${credit ? "+" : "−"}PKR ${fmt(move.amount)}`}</span>
     </button>
   );
 }
+
+// "Hide amounts" is remembered on this device. The wallet only ever renders in the browser, after it has loaded.
+const HIDE = "fp-hide-amounts";
+function readHidden() { try { return localStorage.getItem(HIDE) === "1"; } catch { return false; } }
+function saveHidden(hidden: boolean) { try { localStorage.setItem(HIDE, hidden ? "1" : "0"); } catch { /* private window: lasts until closed */ } }
 
 export function WalletHome({ initial, email, onSignOut, signOutError }: {
   initial: DemoWallet; email: string; onSignOut: () => void; signOutError: string;
@@ -98,10 +105,11 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
   const [tab, setTab] = useState<Tab>("Home");
   const [order, setOrder] = useState<CardId[]>(["wallet", "bank", "month"]);
   const [flipped, setFlipped] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHiddenNow] = useState(readHidden);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [sheet, setSheet] = useState<"Receive" | "Requests" | null>(null);
   const [detail, setDetail] = useState<Move | null>(null);
+  const [option, setOption] = useState<Option | null>(null);
   const [answering, setAnswering] = useState<string | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const scroll = useRef<HTMLElement>(null);
@@ -112,11 +120,11 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
 
   const { profile } = wallet;
   const merchant = profile.accountType === "merchant";
-  const name = merchant ? profile.businessName : profile.fullName.split(" ")[0];
   const initials = (merchant ? profile.businessName : profile.fullName).split(/\s+/).slice(0, 2).map((x) => [...x][0]).join("").toUpperCase();
   const incoming = wallet.requests.filter((r) => r.incoming);
   const active = order[0];
 
+  function setHidden(next: boolean) { setHiddenNow(next); saveHidden(next); }
   const announce = useCallback((text: string) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
   const accept = useCallback((next: DemoWallet) => { newest.current = next.activity[0]?.id; setWallet(next); }, []);
 
@@ -207,7 +215,7 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
         <strong className={s.clip}>{r.incoming ? `${r.party.name} asks you for` : `You asked ${r.party.name} for`}</strong>
         <small>{showTag(r.party.tag)} · {dateTime(r.createdAt)}</small>
       </span>
-      <span className={w.rowAmount}>PKR {fmt(r.amount)}</span>
+      <span className={`${w.rowAmount} ${p.money}`}>PKR {fmt(r.amount)}</span>
       <span className={s.requestActions}>
         {r.incoming && <button type="button" data-primary="true" disabled={!!answering} onClick={() => open({ kind: "pay", request: r })}>Pay</button>}
         <button type="button" disabled={!!answering} aria-label={`${r.incoming ? "Decline" : "Cancel"} request, ${r.party.name}, PKR ${fmt(r.amount)}`} onClick={() => answer(r, r.incoming ? "decline" : "cancel")}>
@@ -220,13 +228,9 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
   return (
     <Shell>
       <section className={w.device} aria-label="FingerPay wallet">
-        <section className={w.scroll} ref={scroll} aria-label={`${tab} screen`} inert={!!flow}>
+        <section className={`${w.scroll} ${p.scroll}`} data-tab={tab} ref={scroll} aria-label={`${tab} screen`} inert={!!flow}>
           <header className={w.header}>
             <button className={w.avatar} type="button" onClick={() => navigate("Profile")} aria-label="Open your profile">{initials}</button>
-            <section className={w.greeting}>
-              <Text color="inherit" className={w.greetingLabel}>{merchant ? "Shop wallet" : "Welcome back"} · demo money</Text>
-              <Heading color="inherit" level={1} className={`${w.name} ${s.clip}`}>{name}</Heading>
-            </section>
             <button type="button" className={`${w.bell} ${s.bell}`} aria-label={incoming.length ? `Requests, ${incoming.length} waiting for you` : "Requests"} onClick={() => setSheet("Requests")}>
               <Glyph name="bell" />{incoming.length > 0 && <span className={s.badge} aria-hidden="true">{incoming.length}</span>}
             </button>
@@ -242,25 +246,28 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
             </AnimatePresence>
           </section>
 
+          <section className={`${w.balanceLabel} ${p.lead}`}>
+            <Heading color="inherit" level={1}>{{ Home: "Total balance", Activity: "Total balance", Bills: "You can pay up to", Profile: "Your FingerPay ID" }[tab]}</Heading>
+            {tab !== "Profile" && (
+            <button type="button" className={w.eye} onClick={() => setHidden(!hidden)} aria-label={hidden ? "Show amounts" : "Hide amounts"}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" />
+                <motion.path d="m3 3 18 18" initial={false} animate={{ pathLength: hidden ? 1 : 0, opacity: hidden ? 1 : 0 }} transition={{ duration: 0.3 }} />
+              </svg>
+            </button>
+            )}
+          </section>
+
           {tab === "Home" ? (
             <>
               <section className={w.balance} aria-label="Balance">
-                <section className={w.balanceLabel}>
-                  <Text color="inherit">Total balance</Text>
-                  <button type="button" className={w.eye} onClick={() => setHidden(!hidden)} aria-label={hidden ? "Show amounts" : "Hide amounts"}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" />
-                      <motion.path d="m3 3 18 18" initial={false} animate={{ pathLength: hidden ? 1 : 0, opacity: hidden ? 1 : 0 }} transition={{ duration: 0.3 }} />
-                    </svg>
-                  </button>
-                </section>
-                <p className={w.amount} aria-label={hidden ? "Balance hidden" : `PKR ${fmt(wallet.balance)}`}>
+                <p className={`${w.amount} ${p.money}`} aria-label={hidden ? "Balance hidden" : `PKR ${fmt(wallet.balance)}`}>
                   {hidden ? "••••••" : <Balance value={wallet.balance} />}
                 </p>
-                <p className={`${w.delta} ${s.month}`}>{hidden ? "This month hidden" : <><Glyph name="request" /><strong>+PKR {fmt(wallet.monthIn)}</strong> in · −PKR {fmt(wallet.monthOut)} out this month</>}</p>
+                <p className={`${w.delta} ${s.month}`}>{hidden ? "This month hidden" : <><Glyph name="request" /><strong className={p.money}>+PKR {fmt(wallet.monthIn)}</strong> in · <b className={p.money}>−PKR {fmt(wallet.monthOut)}</b> out this month</>}</p>
               </section>
 
-              <section className={w.deck} aria-label="Wallet cards">
+              <section className={`${w.deck} ${p.deck}`} aria-label="Wallet cards">
                 {(Object.keys(cards) as CardId[]).map((id) => {
                   const front = id === active, isFlipped = front && flipped, card = cards[id];
                   return (
@@ -281,17 +288,17 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
                           <span className={w.cardHeader}>
                             <Image src="/brand/fingerpay-wordmark.svg" alt="" width={93} height={21} className={w.wordmark} loading="eager" draggable={false} />
                             <span className={w.cardName}>{card.title}</span>
-                            <span className={w.edgeFigure}>{card.unit} {card.value}</span>
+                            <span className={`${w.edgeFigure} ${card.unit ? p.money : ""}`}>{card.unit} {card.value}</span>
                           </span>
                           <span className={w.cardMark}><Coin id={`coin-${id}`} /></span>
                           <span className={w.cardFooter}>
-                            <span className={s.footerCopy}><strong>{card.unit && <small className={w.cardUnit}>{card.unit} </small>}{card.value}</strong><small className={s.clip}>{card.label}</small></span>
+                            <span className={s.footerCopy}><strong className={card.unit && p.money}>{card.unit && <small className={w.cardUnit}>{card.unit} </small>}{card.value}</strong><small className={s.clip}>{card.label}</small></span>
                             <Glyph name="contactless" />
                           </span>
                         </span>
                         <span className={w.cardBack} aria-hidden="true">
                           <span className={w.strip} />
-                          <span className={w.cardDetails}>{card.back.map(([k, v]) => <span key={k}>{k} <strong>{v}</strong></span>)}</span>
+                          <span className={w.cardDetails}>{card.back.map(([k, v]) => <span key={k}>{k} <strong className={v.startsWith("PKR") ? p.money : undefined}>{v}</strong></span>)}</span>
                         </span>
                       </span>
                     </motion.button>
@@ -299,6 +306,7 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
                 })}
               </section>
 
+              <section className={p.lower}>
               <section className={w.actions} aria-label="Wallet actions">
                 {actions.map((a, i) => (
                   <button type="button" className={w.action} key={a.label} onClick={() => runAction(a.label)}>
@@ -323,11 +331,27 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
                   {wallet.activity.slice(0, 4).map((m) => <motion.li key={m.id} layout="position"><MoveRow move={m} hidden={hidden} onOpen={() => setDetail(m)} /></motion.li>)}
                 </ul>
               </section>
+              </section>
             </>
-          ) : <Heading level={2} color="inherit" className={w.screenTitle}>{tab === "Bills" ? "Pay a bill" : tab}.</Heading>}
+          ) : (
+            <section className={p.titleUpper}>
+              {tab === "Profile" ? <section className={p.idBlock}>
+                <p className={s.tag}>{showTag(wallet.tag)}</p>
+                <section className={p.idButtons}>
+                  <Button label="Copy ID" variant="secondary" onClick={copyTag} />
+                  <Button label="Share ID" variant="secondary" onClick={shareTag} />
+                </section>
+              </section> : (
+                <section className={w.balance} aria-label="Balance">
+                  <p className={`${w.amount} ${p.money}`}>{hidden ? "••••••" : <Balance value={wallet.balance} />}</p>
+                </section>
+              )}
+              <Heading level={2} color="inherit" className={`${w.screenTitle} ${p.seamTitle}`}>{tab === "Bills" ? "Pay a bill" : tab}.</Heading>
+            </section>
+          )}
 
           {tab === "Bills" && (
-            <>
+            <section className={`${p.lower} ${p.underTitle}`}>
               <Text color="inherit" className={s.lead}>Billers are simulated. Paying one uses demo money and settles no real bill.</Text>
               <ul className={w.rows}>
                 {wallet.billers.map((b) => (
@@ -340,37 +364,27 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
                   </li>
                 ))}
               </ul>
-            </>
+            </section>
           )}
 
           {tab === "Activity" && (
-            <ul className={w.rows}>
+            <section className={`${p.lower} ${p.underTitle}`}><ul className={w.rows}>
               {wallet.activity.map((m) => <li key={m.id}><MoveRow move={m} hidden={hidden} onOpen={() => setDetail(m)} /></li>)}
-            </ul>
+            </ul></section>
           )}
 
           {tab === "Profile" && (
-            <VStack gap={4}>
-              <section className={w.panel}>
-                <Text color="inherit" className={w.panelText}>Your FingerPay ID</Text>
-                <p className={s.tag}>{showTag(wallet.tag)}</p>
-                <Button label="Copy ID" variant="secondary" onClick={copyTag} />
-              </section>
-              <dl className={`${w.receipt} ${s.profile}`}>
-                {([["Email", email], ["Full name", profile.fullName], ["Mobile", profile.phone], ["Date of birth", profile.dateOfBirth], ["Occupation", profile.occupation],
-                  ["Address", `${profile.address}, ${profile.city} ${profile.postalCode}`],
-                  ...(merchant ? [["Business", profile.businessName], ["Category", profile.businessType], ["Shop address", `${profile.businessAddress}, ${profile.businessCity}`], ["NTN / Registration", profile.registrationNumber || "Not provided"]] : []),
-                ] as [string, string][]).map(([k, v]) => <span key={k} className={s.pair}><dt>{k}</dt><dd>{v}</dd></span>)}
-              </dl>
+            <section className={`${p.lower} ${p.underTitle}`}><VStack gap={4}>
+              <ProfileOptions wallet={wallet} hidden={hidden} onHidden={setHidden} onOpen={setOption} />
               {merchant && <Link className={s.link} href="/mobile">Open the shop terminal demo</Link>}
               {signOutError && <p className={s.error} role="alert">{signOutError}</p>}
               <button type="button" className={w.ghostButton} onClick={onSignOut}>Sign out</button>
               <Text color="inherit" className={s.lead}>FingerPay is a student prototype. All balances, transfers and bill payments are simulated and have no cash value.</Text>
-            </VStack>
+            </VStack></section>
           )}
         </section>
 
-        <nav className={w.dock} aria-label="Wallet navigation" inert={!!flow}>
+        <nav className={`${w.dock} ${p.dock}`} aria-label="Wallet navigation" inert={!!flow}>
           {tabs.map((t) => (
             <button type="button" key={t} aria-current={tab === t ? "page" : undefined} onClick={() => navigate(t)}>
               {tab === t && <motion.span layoutId="active-tab" className={w.activeTab} transition={spring} aria-hidden="true" />}
@@ -410,19 +424,22 @@ export function WalletHome({ initial, email, onSignOut, signOutError }: {
         <BottomSheet isOpen={detail !== null} onOpenChange={(o) => { if (!o) setDetail(null); }} label="Payment details" height="hug" className={w.sheet}>
           {detail && (
             <VStack gap={3}>
-              <Heading level={2} color="inherit">{detail.amount.startsWith("-") ? "−" : "+"}PKR {fmt(detail.amount)}</Heading>
+              <Heading level={2} color="inherit"><b className={p.money}>{detail.amount.startsWith("-") ? "−" : "+"}PKR {fmt(detail.amount)}</b></Heading>
               <dl className={w.receipt}>
                 <dt>{detail.kind === "bill" ? "Biller (simulated)" : detail.kind === "credit" ? "Source" : detail.amount.startsWith("-") ? "To" : "From"}</dt><dd>{detail.label}</dd>
                 {detail.party && <><dt>FingerPay ID</dt><dd>{showTag(detail.party.tag)}</dd></>}
                 {detail.referenceLast4 && <><dt>Reference</dt><dd>••{detail.referenceLast4}</dd></>}
                 <dt>Date</dt><dd>{dateTime(detail.createdAt)}</dd>
-                <dt>Balance after</dt><dd>PKR {fmt(detail.balanceAfter)}</dd>
+                <dt>Balance after</dt><dd className={p.money}>PKR {fmt(detail.balanceAfter)}</dd>
                 <dt>Payment no.</dt><dd>{detail.id.slice(0, 8).toUpperCase()}</dd>
               </dl>
               {detail.party && <Button label={`Send to ${detail.party.name}`} variant="secondary" onClick={() => { const to = detail.party!; setDetail(null); open({ kind: "send", to }); }} />}
             </VStack>
           )}
         </BottomSheet>
+
+        <ProfileSheet option={option} wallet={wallet} email={email} onClose={() => setOption(null)}
+          onSend={(to) => { setOption(null); open({ kind: "send", to }); }} onDone={(message) => { setOption(null); announce(message); }} />
       </section>
     </Shell>
   );

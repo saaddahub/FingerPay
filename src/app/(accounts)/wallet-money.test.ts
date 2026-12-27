@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPhone, fmt, paisa, press } from "./wallet-money.ts";
+import { cleanPhone, fmt, paisa, press, statement } from "./wallet-money.ts";
 
 test("amounts stay exact between strings and paisa", () => {
   for (const [text, p] of [["", 0n], ["12.", 1200n], ["0.5", 50n], ["1234.56", 123456n], ["-50.25", -5025n], ["-0.05", -5n]] as const) assert.equal(paisa(text), p, text);
@@ -23,4 +23,12 @@ test("the keypad can only build a valid amount", () => {
   assert.equal(type("1.2.3"), "1.23");
   assert.equal(type("12345678"), "123456");
   assert.equal(press("12.3", "back"), "12.");
+});
+
+test("a statement holds one Pakistan month and no spreadsheet formulas", () => {
+  const move = (label: string, createdAt: string) => ({ id: "abcdef12-0000", kind: "transfer" as const, label, party: null, referenceLast4: null, amount: "-50.25", balanceAfter: "149.75", createdAt });
+  const csv = statement([move('=HYPERLINK("x")', "2026-12-31T18:59:00Z"), move("Sara M.", "2026-12-31T19:00:00Z")], "December 2026");
+  const lines = csv.split("\r\n");
+  assert.equal(lines.length, 2, "19:00 UTC is already January in Pakistan");
+  assert.match(lines[1], /,"'=HYPERLINK\(""x""\)",-50\.25,149\.75,ABCDEF12$/);
 });

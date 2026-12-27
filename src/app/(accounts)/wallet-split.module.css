@@ -1,0 +1,123 @@
+/* The wallet's look: white at the top melts slowly through the website's blue into black, with no line between them.
+   Same idea as the first wallet's background (docs/design/archive/wallet-v1): one wide glow hung from the top edge. */
+.split {
+  --tilt: 168deg; /* under 180 lifts the right side: about 80px across a phone */
+  --white: var(--paper);
+  --black: var(--ink);
+  --half: max(21rem, min(53rem, 100svh - 2.7rem) / 2);
+}
+@media (max-width: 34rem) { .split { --half: max(21rem, 50svh); } }
+
+/* below the glow: the wallet's own tokens, turned over, so every row, button and label inside follows */
+.lower, .dock {
+  --paper: transparent;
+  --paper-2: color-mix(in srgb, var(--white) 12%, transparent);
+  --ink: var(--night-text);
+  --ink-2: rgb(245 245 247 / .7);
+  --muted: rgb(245 245 247 / .7);
+  --rule: var(--night-rule);
+  --line: rgb(245 245 247 / .2);
+  --settle: var(--settle-night);
+  --settle-tint: color-mix(in srgb, var(--settle-night) 16%, transparent);
+  --cta-dark-shadow: none;
+  --focus: var(--night-text);
+  --color-text-primary: var(--night-text);
+  --color-text-secondary: rgb(245 245 247 / .7);
+  color: var(--night-text);
+}
+.lower { color-scheme: dark; }
+/* solid white buttons keep black on them */
+.lower [class*="chargeButton"]:not([aria-disabled="true"]), .lower [data-primary="true"] { color: var(--black) !important; }
+
+/* the glow belongs to the page, so it scrolls away and long lists end up on plain black */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  --reach: 42rem;
+  background: linear-gradient(var(--tilt), var(--white) calc(var(--reach) * 0.3), rgb(238 241 253) calc(var(--reach) * 0.38), rgb(203 212 249) calc(var(--reach) * 0.46), rgb(146 164 240) calc(var(--reach) * 0.535), rgb(90 113 218) calc(var(--reach) * 0.61), rgb(52 69 162) calc(var(--reach) * 0.7), rgb(25 32 84) calc(var(--reach) * 0.82), rgb(14 16 34) calc(var(--reach) * 0.92), var(--black) calc(var(--reach) * 1)) 0 0 / 101% 100% local var(--black); /* 101%: no dark hairline at the edge when the width rounds */
+}
+.scroll:not([data-tab="Home"]) { --reach: calc(var(--half) * 1.55); }
+.scroll > * { flex: none; }
+
+/* money is the one bold thing on every screen; doubled so it beats the wallet's own weights */
+.split .money.money { font-weight: 700; }
+.split .money.money small { font-weight: inherit; }
+
+/* no greeting: the label is tucked under the profile button and the money comes straight after */
+.scroll > header { grid-template-columns: 1fr auto; }
+.split .lead { margin-block-start: .5rem; }
+.split .lead h1 { font-size: .95rem; font-weight: 400; line-height: 1.2; color: var(--muted); }
+.scroll [class*="balance"][aria-label="Balance"] { margin-block-start: 0; }
+.scroll [aria-label="Balance"] > .money { margin-block-start: .2rem; }
+@media (max-height: 43rem) { .scroll { padding-block-start: max(1.25rem, env(safe-area-inset-top)); } }
+.deck { margin-block-start: .75rem; }
+
+/* Bills, Activity, Profile: the balance in the light, the title and list in the dark */
+.scroll > .titleUpper { display: flex; flex-direction: column; min-block-size: calc(var(--half) - 5rem); }
+.scroll .seamTitle { margin-block: auto 0; font-size: 3.25rem; line-height: 1.2; color: var(--night-text); }
+.idBlock { display: grid; justify-items: start; gap: .6rem; margin-block-start: .3rem; }
+.underTitle { padding-block-start: 1.1rem; }
+.underTitle > span { display: block; }
+
+.dock { background: var(--glass-dark-bg); box-shadow: var(--glass-dark-shadow); -webkit-backdrop-filter: var(--glass-dark-blur); backdrop-filter: var(--glass-dark-blur); }
+.dock [class*="activeTab"] { background: rgb(255 255 255 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .14); }
+
+/* registered so the glow can glide, not jump, when the keypad step moves it */
+@property --reach { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@media (prefers-reduced-motion: reduce) { .split .flow { transition: none !important; } }
+
+/* short phones: a gentler tilt, so the blue stays off the small print on the right */
+@media (max-height: 43rem) { .split .flow { --tilt: 172deg; } }
+
+/* send, request, bills: the question in the light, the hands in the dark */
+.flow {
+  gap: 0;
+  scrollbar-width: none;
+  padding: 0;
+  --reach: max(40rem, var(--half) * 1.6);
+  background: linear-gradient(var(--tilt), var(--white) calc(var(--reach) * 0.48), rgb(238 241 253) calc(var(--reach) * 0.51), rgb(203 212 249) calc(var(--reach) * 0.55), rgb(146 164 240) calc(var(--reach) * 0.595), rgb(90 113 218) calc(var(--reach) * 0.635), rgb(52 69 162) calc(var(--reach) * 0.675), rgb(25 32 84) calc(var(--reach) * 0.78), rgb(14 16 34) calc(var(--reach) * 0.88), var(--black) calc(var(--reach) * 1)) 0 0 / 101% 100% local var(--black); /* 101%: no dark hairline at the edge when the width rounds */
+}
+.flow > .flowBar { padding: max(1.6rem, env(safe-area-inset-top)) var(--inset) .6rem; }
+.flow > .step { gap: 0; }
+.flowUpper, .flowLower { display: flex; flex-direction: column; gap: 1rem; padding-inline: var(--inset); }
+.flowUpper { flex: 1 0 auto; }
+.flowUpper:is([data-step="amount"], [data-step="review"]) { padding-block-end: calc(var(--half) * .4 - 4rem); }
+.flowUpper:is([data-step="amount"], [data-step="review"]) > p:first-of-type { margin-block-start: auto; }
+.flowLower { flex: none; min-block-size: var(--half); padding-block: 2.6rem max(1rem, env(safe-area-inset-bottom)); }
+
+/* short phones start higher up, so the white titles need that room back to stay on the dark part */
+@media (max-height: 43rem) { .split .titleUpper { min-block-size: calc(var(--half) - 3.6rem); } }
+
+/* and the keypad with its Continue button has to fit without scrolling */
+@media (max-height: 43rem) {
+  .split .flow { transition: --reach .35s ease-out; }
+  .split .flow:has([data-step="amount"]) { --reach: 33rem; }
+  .flow .flowUpper[data-step="amount"] { padding-block-end: 1rem; }
+  .flow .flowUpper[data-step="amount"] + .flowLower { padding-block-start: 1.5rem; }
+  .flow .flowLower { min-block-size: 0; }
+  .flowUpper small { color: var(--ink); }
+  .flow .flowLower > [aria-label="Keypad"] button { min-block-size: 3.35rem; }
+}
+
+/* Profile: groups of options */
+.idButtons { display: flex; gap: .5rem; }
+.group { display: grid; gap: .3rem; margin-block-end: 1rem; }
+.split .group h3 { font-size: .85rem; font-weight: 400; line-height: 1.3; color: var(--muted); }
+.split .group [class*="row"] { min-block-size: 3.4rem; }
+.split .group [class*="rowIcon"], .split .group [class*="rowCopy"] { min-block-size: 0; }
+.group li:first-child { border-block-start: 0; }
+.rowLink { color: inherit; text-decoration: none; }
+.form { display: grid; gap: 1rem; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .75rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; color: var(--ink-2); }
+.checks li::before { content: "○"; display: inline-block; inline-size: 1.25em; }
+.checks li[data-met="true"] { color: var(--settle); }
+.checks li[data-met="true"]::before { content: "✓"; }
+
+/* messages stay in view when the page is scrolled, and show up on black */
+.scroll > [aria-live] { position: sticky; inset-block-start: 3.4rem; }
+.scroll > [aria-live] > p { outline: 1px solid rgb(245 245 247 / .22); }
+
+/* switches and choices in the wallet's own black and white; on the dark half they turn over with --ink */
+.split :global(.astryx-switch)[data-checked] { background: var(--ink); }
+.group :global(.astryx-switch):not([data-checked]) { background: rgb(120 120 128); }
+.group :global(.astryx-switch)[data-checked] :global(.astryx-switch-thumb) { background: var(--black); }

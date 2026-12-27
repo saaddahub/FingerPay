@@ -6,7 +6,8 @@ import { env } from "@/lib/fp/env";
 import { HttpError } from "@/lib/fp/errors";
 import { log } from "@/lib/fp/log";
 import { handle, ok, parseBody, rateLimit } from "@/lib/fp/route";
-import { credentialsSchema } from "@/lib/fp/signup";
+import { credentialsSchema, passwordChangeSchema } from "@/lib/fp/signup";
+import { accountUser } from "@/lib/fp/wallet";
 
 export const dynamic = "force-dynamic";
 
@@ -210,11 +211,38 @@ export function POST(request: NextRequest) {
   });
 }
 
+/** Change password: the current one is checked again, then every other session ends. */
+export function PATCH(request: NextRequest) {
+  return handle("session.password", async () => {
+    checkOrigin(request);
+    const user = await accountUser(request);
+    await rateLimit(`password:${user.id}`, 3600, 10);
+    const body = await request.text();
+    if (body.length > 1024) throw new HttpError(413, "BODY_TOO_LARGE", "Request is too long.");
+    const input = parseBody(body, passwordChangeSchema);
+    if (input.next === input.password) throw new HttpError(400, "SAME_PASSWORD", "Choose a password that's different from your current one.");
+    const supabase = await createClient();
+    // The email comes from the session, never from the body.
+    const { data, error } = await supabase.auth.signInWithPassword({ email: user.email!, password: input.password });
+    if (error?.status === 429) throw new HttpError(429, "RATE_LIMITED", "Too many tries. Wait a while, then try again.");
+    if (error || data.user?.id !== user.id) throw new HttpError(400, "AUTH", "Your current password isn't right.");
+    const { error: refused } = await supabase.auth.updateUser({ password: input.next });
+    if (refused) throw new HttpError(400, "AUTH", "Could not change your password. Try a different one.");
+    const { error: left } = await supabase.auth.signOut({ scope: "others" });
+    if (left) throw new HttpError(503, "AUTH", "Your password is changed, but other devices may still be signed in. Use Sign out other devices.");
+    log.info("session.password.changed", {});
+    return ok({ changed: true });
+  });
+}
+
+/** Signs out here, or with ?scope=others everywhere except here. */
 export function DELETE(request: NextRequest) {
   return handle("session.delete", async () => {
     checkOrigin(request);
+    const others = request.nextUrl.searchParams.get("scope") === "others";
+    if (others) await accountUser(request);
     const supabase = await createClient();
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut(others ? { scope: "others" } : undefined);
     if (error) throw new HttpError(503, "AUTH", "Could not sign out. Please try again.");
     return ok({ signedOut: true });
   });
