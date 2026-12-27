@@ -835,8 +835,9 @@ export function AccountApp({
                         required
                       />
                       <span>
-                        Store these encrypted details for my demo account. I understand the PKR 200.00 credit has no
-                        cash value.
+                        Store these encrypted details for my demo account. Other users can find me by my mobile number
+                        or email, and see only {merchant ? "my shop's name" : "my first name and initial"}. I understand
+                        the PKR 200.00 credit has no cash value.
                       </span>
                     </label>
                   )}

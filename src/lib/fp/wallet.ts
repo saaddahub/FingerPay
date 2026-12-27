@@ -1,7 +1,7 @@
 // The self-service demo wallet, shared by /api/v1/account and /api/v1/wallet. Simulated money only.
 import type { NextRequest } from "next/server";
 import { userFromRequest } from "./auth.ts";
-import { decryptPii } from "./crypto.ts";
+import { decryptPii, phoneIndex } from "./crypto.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
 import { HttpError } from "./errors.ts";
@@ -32,8 +32,15 @@ type PartyRow = { party_id: string; party_details: Buffer; party_tag: string };
 const party = (row: PartyRow) =>
   ({ name: partyName(profileOf(row.party_details, row.party_id)), tag: row.party_tag });
 
-export async function lookup(userId: string, tag: string) {
-  const [row] = await db()`select * from fp.api_wallet_lookup(${userId}::uuid, ${tag})`;
+/** Who is behind a FingerPay ID, mobile number or email (already normalized), so the sender sees a name before paying. */
+export async function lookup(userId: string, to: string) {
+  const sql = db();
+  const isEmail = to.includes("@"), isPhone = to.startsWith("03");
+  // Numbers and emails can be guessed, unlike IDs, so guessing them has to be slow.
+  if (isEmail || isPhone) await rateLimit(`wallet-contact:${userId}`, 3600, 20);
+  const [row] = isEmail || isPhone
+    ? await sql`select * from fp.api_wallet_find(${userId}::uuid, ${isPhone ? phoneIndex(env().lookupKey, to) : null}::bytea, ${isEmail ? to : null})`
+    : await sql`select * from fp.api_wallet_lookup(${userId}::uuid, ${to})`;
   return party(row as PartyRow);
 }
 
@@ -41,10 +48,12 @@ export async function readWallet(userId: string): Promise<DemoWallet | null> {
   const sql = db();
   const [row] = await sql`select * from fp.api_signup_wallet(${userId}::uuid)`;
   if (!row) return null;
+  const profile = profileOf(row.details_enc, userId);
   const [moves, requests, billers] = await Promise.all([
     sql`select * from fp.api_wallet_activity(${userId}::uuid)`,
     sql`select * from fp.api_wallet_requests(${userId}::uuid)`,
     sql`select * from fp.api_wallet_billers()`,
+    sql`select fp.api_wallet_index_phone(${userId}::uuid, ${phoneIndex(env().lookupKey, profile.phone)}::bytea)`,
   ]);
   const seen = new Map<string, ReturnType<typeof party>>();
   const who = (r: PartyRow) => {
@@ -53,7 +62,7 @@ export async function readWallet(userId: string): Promise<DemoWallet | null> {
     return seen.get(r.party_id)!;
   };
   return {
-    profile: profileOf(row.details_enc, userId),
+    profile,
     balance: row.balance, currency: "PKR", demo: true,
     tag: row.tag, monthIn: row.month_in, monthOut: row.month_out,
     activity: moves.map((m) => {

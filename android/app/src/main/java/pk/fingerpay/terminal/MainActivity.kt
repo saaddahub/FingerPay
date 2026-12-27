@@ -115,7 +115,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** The phone's own fingerprint (or screen lock) confirms sensitive actions. It never takes payments (SPEC §11). */
+    /** The phone's own fingerprint (or screen lock) confirms sensitive actions. It never takes payments here (SPEC §11). */
     private fun confirmWithPhone(title: String, onOk: () -> Unit) {
         val allowed = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         if (BiometricManager.from(this).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {

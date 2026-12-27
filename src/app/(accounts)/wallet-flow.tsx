@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DemoWallet, WalletAction } from "@/lib/fp/signup";
 import { Coin } from "@/site/coin";
 import { Glyph } from "../mobile/parts";
 import w from "../mobile/wallet.module.css";
-import { call, fmt, paisa, press, showTag, spring, WalletError } from "./wallet-money";
+import { call, cleanPhone, fmt, paisa, press, showTag, spring, WalletError } from "./wallet-money";
 import s from "./wallet-home.module.css";
 
 type Party = { name: string; tag: string };
@@ -15,11 +16,13 @@ export type Flow =
   | { kind: "send" | "request"; to?: Party }
   | { kind: "pay"; request: DemoWallet["requests"][number] }
   | { kind: "bill"; biller: DemoWallet["billers"][number] };
+type By = "id" | "phone" | "email";
 type Step = "who" | "amount" | "review" | "done";
 
 const ORDER: Step[] = ["who", "amount", "review", "done"];
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 const cleanTag = (v: string) => v.toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, "").slice(0, 8);
+const CONTACT = { phone: "Mobile number", email: "Email" } as const;
 
 /** Fills while held for 1.2 s; letting go early cancels. A screen reader's activate (no pointer, no key) counts as confirmed. */
 function HoldButton({ label, disabled, onConfirm }: { label: string; disabled: boolean; onConfirm: () => void }) {
@@ -51,7 +54,9 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
   const first: Step = flow.kind === "pay" ? "review" : preset ? "amount" : "who";
   const [step, setStep] = useState<Step>(first);
   const [direction, setDirection] = useState(1);
-  const [typed, setTyped] = useState(preset?.tag ?? "");  // a FingerPay ID, or the bill reference
+  const [typed, setTyped] = useState(preset?.tag ?? "");  // a FingerPay ID, mobile number or email, or the bill reference
+  const [by, setBy] = useState<By>("id");
+  const [emailAsked, setEmailAsked] = useState("");
   const [party, setParty] = useState<Party | null>(preset ?? null);
   const [looking, setLooking] = useState(false);
   const [amount, setAmount] = useState(flow.kind === "pay" ? flow.request.amount : "");
@@ -85,21 +90,30 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
 
-  // Look the person up as soon as the ID is complete, so the name is confirmed before any amount is typed.
+  // Look the person up as soon as an ID or number is complete, so the name is confirmed before any amount is typed.
+  // Nobody can tell when an email is complete, so that one waits for the button.
+  const asked = biller || party ? "" : by === "email" ? emailAsked : typed.length === (by === "id" ? 8 : 11) && (by === "id" || typed.startsWith("03")) ? typed : "";
   useEffect(() => {
-    if (biller || typed.length !== 8 || party?.tag === typed) return;
+    if (!asked) return;
     let live = true;
     void (async () => {
       setLooking(true);
       try {
-        const found = await call<{ party: Party }>(`/api/v1/wallet?id=${typed}`);
+        const found = await call<{ party: Party }>("/api/v1/wallet", { action: "find", to: asked });
         if (live) setParty(found.party);
       } catch (e) {
-        if (live) setError(e instanceof Error ? e.message : "Could not check this ID.");
+        if (live) { setError(e instanceof Error ? e.message : "Could not find this person."); setEmailAsked(""); }
       } finally { if (live) setLooking(false); }
     })();
-    return () => { live = false; };
-  }, [typed, party, biller]);
+    return () => { live = false; setLooking(false); };
+  }, [asked]);
+
+  function type(value: string) { setTyped(value); setParty(null); setEmailAsked(""); setError(""); }
+  const emailReady = by === "email" && !party && /^\S+@\S+\.\S{2,}$/.test(typed.trim());
+  function next() {
+    if (whoReady) go("amount");
+    else if (!biller && emailReady && !looking) { setError(""); setEmailAsked(typed.trim()); }
+  }
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -159,12 +173,27 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                   placeholder={mobile ? "03001234567" : undefined}
                   description={`${typed.length} of ${biller.referenceDigits} digits${mobile ? ", starting with 03" : ""}`}
                   status={refOk ? { type: "success" } : mobile && typed.length > 1 && !typed.startsWith("03") ? { type: "error", message: "Mobile numbers start with 03." } : undefined}
-                  onChange={(v) => setTyped(v.replace(/\D/g, "").slice(0, biller.referenceDigits))} onEnter={() => { if (whoReady) go("amount"); }} />
+                  onChange={(v) => setTyped(v.replace(/\D/g, "").slice(0, biller.referenceDigits))} onEnter={next} />
               ) : (
+                <>
+                <SegmentedControl label="Find them by" layout="fill" size="lg" value={by} onChange={(v) => { setBy(v as By); type(""); }}>
+                  <SegmentedControlItem value="id" label="ID" />
+                  <SegmentedControlItem value="phone" label="Phone" />
+                  <SegmentedControlItem value="email" label="Email" />
+                </SegmentedControl>
+                {by === "id" ? (
                 <TextInput label="FingerPay ID" value={typed.length > 4 ? showTag(typed) : typed} size="lg" autoComplete="off" autoCapitalize="characters" hasAutoCorrect={false} hasSpellCheck={false} enterKeyHint="next" width="100%"
                   placeholder="K7QM 2XPD" isLoading={looking} description={`${typed.length} of 8 characters. It's on the other person's wallet card.`}
                   status={error ? { type: "error", message: error } : party ? { type: "success" } : undefined}
-                  onChange={(v) => { setTyped(cleanTag(v)); setParty(null); setError(""); }} onEnter={() => { if (whoReady) go("amount"); }} />
+                  onChange={(v) => type(cleanTag(v))} onEnter={next} />
+                ) : (
+                <TextInput key={by} label={CONTACT[by]} value={typed} size="lg" type={by === "phone" ? "tel" : "email"} autoComplete="off" hasAutoCorrect={false} hasSpellCheck={false} enterKeyHint={by === "email" ? "search" : "next"} width="100%"
+                  placeholder={by === "phone" ? "03001234567" : "name@example.com"} isLoading={looking}
+                  description={by === "phone" ? "The mobile number they signed up with." : "The email they signed up with."}
+                  status={error ? { type: "error", message: error } : by === "phone" && typed.length > 1 && !typed.startsWith("03") ? { type: "error", message: "Mobile numbers start with 03." } : party ? { type: "success" } : undefined}
+                  onChange={(v) => type(by === "phone" ? cleanPhone(v) : v.slice(0, 254))} onEnter={next} />
+                )}
+                </>
               )}
               <section aria-live="polite" className={s.found}>
                 {party && (
@@ -173,6 +202,7 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                     <span className={w.rowCopy}><strong className={s.clip}>{party.name}</strong><small>{showTag(party.tag)}</small></span>
                   </motion.p>
                 )}
+                {party && by === "phone" && <p className={s.hint}>Phone numbers aren&apos;t verified yet. Make sure this is the right person.</p>}
               </section>
               {!biller && !party && people.length > 0 && (
                 <section aria-label="Recent people">
@@ -180,7 +210,7 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                   <ul className={w.rows}>
                     {people.map((p) => (
                       <li key={p.tag}>
-                        <button type="button" className={w.row} onClick={() => { setTyped(p.tag); setParty(p); setError(""); }}>
+                        <button type="button" className={w.row} onClick={() => { type(p.tag); setBy("id"); setParty(p); }}>
                           <span className={w.rowIcon}><Glyph name="user" /></span>
                           <span className={w.rowCopy}><strong className={s.clip}>{p.name}</strong><small>{showTag(p.tag)}</small></span>
                         </button>
@@ -189,7 +219,7 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
                   </ul>
                 </section>
               )}
-              <button type="button" className={`${w.chargeButton} ${s.bottom}`} aria-disabled={!whoReady} onClick={() => { if (whoReady) go("amount"); }}>Continue</button>
+              <button type="button" className={`${w.chargeButton} ${s.bottom}`} aria-disabled={!whoReady && !(emailReady && !looking)} onClick={next}>{by === "email" && !party ? (looking ? "Looking…" : "Find person") : "Continue"}</button>
             </>
           )}
 
@@ -212,7 +242,7 @@ export function WalletFlow({ flow, wallet, onWallet, onClose }: { flow: Flow; wa
               <p className={w.flowAmount}><span className={w.currency}>PKR </span>{fmt(value)}</p>
               <dl className={w.receipt}>
                 <dt>{flow.kind === "request" ? "From" : "To"}</dt><dd>{target}</dd>
-                {biller ? <><dt>{biller.referenceLabel}</dt><dd>{typed}</dd><dt>Biller</dt><dd>Simulated</dd></> : <><dt>FingerPay ID</dt><dd>{showTag(party!.tag)}</dd></>}
+                {biller ? <><dt>{biller.referenceLabel}</dt><dd>{typed}</dd><dt>Biller</dt><dd>Simulated</dd></> : <>{by !== "id" && <><dt>{CONTACT[by]}</dt><dd className={s.anywhere}>{typed.trim()}</dd></>}<dt>FingerPay ID</dt><dd>{showTag(party!.tag)}</dd></>}
                 {spends && <><dt>Fee</dt><dd>PKR 0.00</dd><dt>Balance after</dt><dd>{short ? "Not enough balance" : `PKR ${fmt(balance - value)}`}</dd></>}
               </dl>
               {(error || short) && <p className={s.error} role="alert">{error || `You have PKR ${fmt(wallet.balance)}, which is not enough.`}</p>}

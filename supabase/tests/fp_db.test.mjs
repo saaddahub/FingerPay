@@ -359,6 +359,28 @@ eq((await asApp(() => one('SELECT fp.api_verify_email_otp($1,$2) v', ['otp@finge
 eq((await asApp(() => one('SELECT fp.api_verify_email_otp($1,$2) v', ['otp@fingerpay.test', otpHash1]))).v, true, 'correct OTP code verifies once');
 eq((await asApp(() => one('SELECT fp.api_verify_email_otp($1,$2) v', ['otp@fingerpay.test', otpHash1]))).v, false, 'OTP code cannot be replayed');
 
+console.log('# find a wallet by phone or email');
+// Real Supabase has these columns; the stub gets them only now because the OTP functions switch on them.
+await db.exec('ALTER TABLE auth.users ADD COLUMN email text, ADD COLUMN email_confirmed_at timestamptz');
+const find = (user, phone, email) => asApp(() => one('SELECT * FROM fp.api_wallet_find($1,$2,$3)', [user, phone, email]));
+const findErr = (user, phone, email) => asApp(() => errOf('SELECT * FROM fp.api_wallet_find($1,$2,$3)', [user, phone, email]));
+const indexPhone = (user, idx) => asApp(() => q('SELECT fp.api_wallet_index_phone($1,$2)', [user, idx]));
+const aliPhone = h32(), shopPhone = h32();
+eq(await findErr(ali, shopPhone, null), 'FP400', 'a number nobody uses is not found');
+await indexPhone(ali, aliPhone); await indexPhone(shop, shopPhone); await indexPhone(shop, shopPhone);
+eq((await find(ali, shopPhone, null)).party_tag, shopTag, 'a phone number finds its wallet');
+eq(await findErr(ali, aliPhone, null), 'FP400', 'your own number is refused');
+await indexPhone(earlyUser, shopPhone);
+eq(await findErr(ali, shopPhone, null), 'FP400', 'a number claimed by two wallets is refused, not guessed');
+await q(`UPDATE auth.users SET email = 'shop@fingerpay.test' WHERE id = $1`, [shop]);
+eq(await findErr(ali, null, 'shop@fingerpay.test'), 'FP400', 'an unconfirmed email is not found');
+await q('UPDATE auth.users SET email_confirmed_at = now() WHERE id = $1', [shop]);
+eq((await find(ali, null, ' Shop@FingerPay.test ')).party_id, shop, 'a confirmed email finds its wallet');
+eq(await findErr(shop, null, 'shop@fingerpay.test'), 'FP400', 'your own email is refused');
+eq(await findErr(signupIds[2], null, 'shop@fingerpay.test'), 'FP404', 'an account without a wallet cannot search');
+for (const [p, e] of [[null, null], [shopPhone, 'shop@fingerpay.test']]) eq(await findErr(ali, p, e), 'FP400', 'exactly one of phone and email is needed');
+eq(await asApp(() => errOf('SELECT fp.api_wallet_index_phone($1,$2)', [ali, new Uint8Array(5)])), '23514', 'a malformed phone index is rejected');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await db.close();
 process.exit(fail ? 1 : 0);

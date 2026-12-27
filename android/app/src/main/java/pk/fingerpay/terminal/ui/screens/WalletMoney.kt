@@ -26,6 +26,11 @@ fun press(value: String, key: String): String {
 
 /** A FingerPay ID as typed or pasted: spaces and look-alike characters (0, 1, I, O) dropped. */
 fun cleanTag(typed: String) = typed.uppercase(Locale.US).filter { it in "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" }.take(8)
+/** A mobile number as typed or pasted, kept as 03001234567: "+92 300 1234567" loses its country code. */
+fun cleanPhone(typed: String): String {
+    val digits = typed.filter { it in '0'..'9' }.removePrefix("00")
+    return (if (digits.startsWith("92")) "0" + digits.drop(2) else digits).take(11)
+}
 fun showTag(tag: String) = if (tag.length > 4) "${tag.take(4)} ${tag.drop(4)}" else tag
 
 fun whenText(iso: String): String =
@@ -38,7 +43,7 @@ fun walletError(e: Throwable?, spends: Boolean = false): String = when {
     e !is ApiException -> "Something went wrong. Try again."
     e.status == 402 -> "You don't have enough balance for this."
     e.status == 423 -> "This wallet is frozen, so no money can move."
-    e.status == 429 -> "Too many tries. Wait a minute, then try again."
+    e.status == 429 -> "Too many tries. Wait a while, then try again."
     e.status >= 500 -> "Something went wrong on our side. Try again."
     else -> e.message ?: "Something went wrong. Try again."
 }

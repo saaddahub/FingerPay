@@ -1,6 +1,7 @@
 // FingerPay server crypto (SPEC §4.3). Pure functions over Node's built-in crypto; keys are passed
 // in (from env.ts in the app, from the env file in scripts) and never enter the database.
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { normalizePhone } from "./signup.ts";
 
 const FORMAT = 0x01;
 const NONCE_BYTES = 12;
@@ -78,6 +79,11 @@ export function normalizeAccountNo(accountNo: string): string {
 }
 
 export const cnicIndex = (lookupKey: Buffer, cnic: string) => hmac(subkey(lookupKey, "cnic-idx-v1"), normalizeCnic(cnic));
+export function phoneIndex(lookupKey: Buffer, phone: string): Buffer {
+  const v = normalizePhone(phone);
+  if (!/^03\d{9}$/.test(v)) throw new Error("mobile number is malformed");
+  return hmac(subkey(lookupKey, "phone-idx-v1"), v);
+}
 export const accountIndex = (lookupKey: Buffer, accountNo: string) => hmac(subkey(lookupKey, "account-idx-v1"), normalizeAccountNo(accountNo));
 
 // The database stores only HMAC(K_thumb, capture token); the token itself is never stored or logged.

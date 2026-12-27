@@ -55,8 +55,14 @@ export function partyName(profile: SignupProfile): string {
 
 /** Shown as "K7QM 2XPD"; typed with or without spaces, in any case. */
 export const walletTag = z.string().transform((v) => v.replace(/[\s-]/g, "").toUpperCase()).pipe(z.string().regex(/^[2-9A-HJ-NP-Z]{8}$/));
+/** "+92 300 1234567" and "0300-1234567" are the same mobile: 03001234567. */
+export const normalizePhone = (v: string) => v.replace(/[\s()-]/g, "").replace(/^(?:\+|00)92/, "0");
+const mobile = z.string().transform(normalizePhone).pipe(z.string().regex(/^03\d{9}$/));
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const amount = z.string().regex(/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/);
 export const walletActionSchema = z.discriminatedUnion("action", [
+  // The three never overlap: an ID has no 0 or 1, a mobile starts with 03, an email has an @.
+  z.strictObject({ action: z.literal("find"), to: z.union([walletTag, mobile, email]) }),
   z.strictObject({ action: z.literal("send"), key: z.uuid(), to: walletTag, amount }),
   z.strictObject({ action: z.literal("request"), key: z.uuid(), to: walletTag, amount }),
   z.strictObject({ action: z.literal("bill"), key: z.uuid(), biller: z.string().max(30), reference: z.string().regex(/^\d{6,20}$/), amount }),

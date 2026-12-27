@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 
 /** FingerPay API client. Staff calls carry the Supabase access token; terminal calls are also signed with the
  *  Keystore key (SPEC §4.5). Nothing sensitive is logged; there is no HTTP logging interceptor at all. */
-class Api(private val store: SecureStore, private val keys: TerminalKeys) {
+class Api(private val store: SecureStore, private val keys: TerminalKeys, private val slot: String = "session") {
     val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -33,7 +33,7 @@ class Api(private val store: SecureStore, private val keys: TerminalKeys) {
 
     // ── Supabase Auth (GoTrue REST) ─────────────────────────────────────────────────────────────────
     suspend fun restore(): Boolean {
-        session = store.get("session")?.let { runCatching { json.decodeFromString<Session>(it) }.getOrNull() }
+        session = store.get(slot)?.let { runCatching { json.decodeFromString<Session>(it) }.getOrNull() }
         return session != null
     }
 
@@ -139,14 +139,16 @@ class Api(private val store: SecureStore, private val keys: TerminalKeys) {
     suspend fun completeAccount(profile: AccountProfile): AccountResponse =
         call("POST", "/api/v1/account", json.encodeToString(AccountProfile.serializer(), profile))
 
-    suspend fun lookup(tag: String): Party = call<PartyResponse>("GET", "/api/v1/wallet?id=$tag").party
+    /** [to] is a FingerPay ID, mobile number or email. In the body, so it never reaches an access log. */
+    suspend fun lookup(to: String): Party =
+        call<PartyResponse>("POST", "/api/v1/wallet", buildJsonObject { put("action", "find"); put("to", to) }.toString()).party
     suspend fun wallet(action: Map<String, String>): WalletResult =
         call("POST", "/api/v1/wallet", JsonObject(action.mapValues { JsonPrimitive(it.value) }).toString())
 
     suspend fun signOut() {
         session?.let { s -> runCatching { send(Request.Builder().url("${BuildConfig.SUPABASE_URL}/auth/v1/logout").post(ByteArray(0).toRequestBody()).header("apikey", BuildConfig.SUPABASE_ANON_KEY).header("Authorization", "Bearer ${s.accessToken}").build()) } }
         session = null
-        store.put("session", null)
+        store.put(slot, null)
     }
 
     private suspend fun auth(grant: String, body: String): Session {
@@ -163,7 +165,7 @@ class Api(private val store: SecureStore, private val keys: TerminalKeys) {
 
     private suspend fun saveSession(s: Session) {
         session = s
-        store.put("session", json.encodeToString(Session.serializer(), s))
+        store.put(slot, json.encodeToString(Session.serializer(), s))
     }
 
     private suspend fun accessToken(): String = refreshLock.withLock {

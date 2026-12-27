@@ -25,6 +25,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -95,7 +97,7 @@ import java.util.UUID
 
 // The customer and merchant wallet, in the same design as the web wallet (src/app/(accounts)/wallet-home.tsx).
 // Colours are the website's Paper & Ink (Fp); only the card materials live here.
-private object Cards {
+internal object Cards {
     val blueInk = Color(0xFF506EF0) // the ink the cursor drops on the website
     val silver = Brush.linearGradient(listOf(Color(0xFFF6F6F8), Color(0xFFD6D6DD)))
     val white = Brush.linearGradient(listOf(Fp.paper, Fp.paper2))
@@ -104,7 +106,7 @@ private object Cards {
 
 /** An ink card with colour spreading from its lower right corner, like ink in water, and the ridge mark running off the side. */
 @Composable
-private fun InkCard(modifier: Modifier, bloom: Color, shape: RoundedCornerShape, mark: Color = Fp.nightText.copy(alpha = .16f), content: @Composable BoxScope.() -> Unit) = Box(
+internal fun InkCard(modifier: Modifier, bloom: Color, shape: RoundedCornerShape, mark: Color = Fp.nightText.copy(alpha = .16f), content: @Composable BoxScope.() -> Unit) = Box(
     modifier.shadow(12.dp, shape, ambientColor = Fp.ink.copy(alpha = .3f), spotColor = Fp.ink.copy(alpha = .3f)).clip(shape).background(Fp.ink).drawBehind {
         drawRect(Brush.radialGradient(listOf(bloom.copy(alpha = .85f), bloom.copy(alpha = .3f), Color.Transparent), Offset(size.width * .96f, size.height * 1.12f), size.width * .66f))
     },
@@ -118,6 +120,7 @@ private val small = Type.label.copy(fontWeight = FontWeight(400))
 
 private enum class WalletTab(val glyph: Glyph) { Home(Glyph.Home), Bills(Glyph.Bill), Activity(Glyph.List), Profile(Glyph.User) }
 private enum class Sheet { Receive, Requests }
+private enum class By(val label: String, val field: String) { Id("ID", "FingerPay ID"), Phone("Phone", "Mobile number"), Email("Email", "Email") }
 private enum class Step { Who, Amount, Review, Done }
 private sealed interface Flow {
     data class Send(val to: Party? = null) : Flow
@@ -128,7 +131,7 @@ private sealed interface Flow {
 
 /** Scales to 0.96 while pressed, then springs back. */
 @Composable
-private fun Modifier.pressable(label: String? = null, enabled: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun Modifier.pressable(label: String? = null, enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, Motion.release(), label = "press")
@@ -137,25 +140,56 @@ private fun Modifier.pressable(label: String? = null, enabled: Boolean = true, o
 }
 
 @Composable
-private fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Unit) = Box(
+internal fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Unit) = Box(
     Modifier.fillMaxWidth().pressable(enabled = enabled, onClick = onClick).heightIn(min = 58.dp).clip(CircleShape)
         .background(if (enabled) Fp.ink else Fp.paper2),
     contentAlignment = Alignment.Center,
 ) { Text(label, style = Type.lead, fontWeight = FontWeight(500), color = if (enabled) Fp.paper else Fp.ink2, textAlign = TextAlign.Center) }
 
 @Composable
-private fun QuietButton(label: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Box(
+internal fun QuietButton(label: String, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Box(
     modifier.pressable(description, enabled, onClick).heightIn(min = 48.dp).clip(CircleShape).background(Fp.paper).border(1.dp, Fp.rule, CircleShape).padding(horizontal = 16.dp),
     contentAlignment = Alignment.Center,
 ) { Text(label, style = strong, color = Fp.ink) }
 
 @Composable
-private fun RoundButton(glyph: Glyph, label: String, enabled: Boolean = true, onClick: () -> Unit) = Box(
+internal fun AmountKeys(amount: String, onChange: (String) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("123", "456", "789", ".0<").forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { c ->
+                    val k = if (c == '<') "back" else c.toString()
+                    Box(Modifier.weight(1f).pressable(if (k == "back") "Delete last digit" else if (k == ".") "Decimal point" else null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(press(amount, k)) }
+                        .height(58.dp).background(Fp.paper2, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+                        if (k == "back") Icon(Glyph.Back, Fp.ink) else Text(k, style = Type.title, color = Fp.ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One choice of a few. The highlight slides to the new choice. */
+@Composable
+internal fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).background(Fp.paper2, CircleShape).padding(4.dp).selectableGroup()) {
+    val slot = maxWidth / labels.size
+    val x by animateDpAsState(slot * selected, Motion.ui(), label = "segment")
+    Box(Modifier.offset(x = x).width(slot).fillMaxHeight().shadow(2.dp, CircleShape).background(Fp.paper, CircleShape))
+    Row { labels.forEachIndexed { i, label ->
+        Box(Modifier.weight(1f).fillMaxHeight().selectable(i == selected, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onSelect(i) }, contentAlignment = Alignment.Center) {
+            Text(label, style = strong, color = if (i == selected) Fp.ink else Fp.ink2)
+        }
+    } }
+}
+
+@Composable
+internal fun RoundButton(glyph: Glyph, label: String, enabled: Boolean = true, onClick: () -> Unit) = Box(
     Modifier.pressable(label, enabled, onClick).size(48.dp).background(Fp.paper, CircleShape).border(1.dp, Fp.rule, CircleShape), contentAlignment = Alignment.Center,
 ) { Icon(glyph, Fp.ink, 20.dp) }
 
 @Composable
-private fun RowLine(glyph: Glyph, title: String, detail: String, end: String? = null, credit: Boolean = false, onClick: (() -> Unit)? = null) = Row(
+internal fun RowLine(glyph: Glyph, title: String, detail: String, end: String? = null, credit: Boolean = false, onClick: (() -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)).padding(vertical = 11.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -176,13 +210,13 @@ private fun MoveLine(move: WalletActivity, hidden: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+internal fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
     Text(name, style = Type.body, color = Fp.ink2)
     Text(value, style = strong, color = Fp.ink, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
 }
 
 @Composable
-private fun Title(text: String) = Text(text, style = Type.display.copy(fontSize = 38.sp, lineHeight = 40.sp), color = Fp.ink, modifier = Modifier.semantics { heading() })
+internal fun Title(text: String) = Text(text, style = Type.display.copy(fontSize = 38.sp, lineHeight = 40.sp), color = Fp.ink, modifier = Modifier.semantics { heading() })
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -361,7 +395,7 @@ fun WalletScreen(
                 d.party?.let { p -> QuietButton("Send to ${p.name}", Modifier.fillMaxWidth()) { open(Flow.Send(p)) } }
             } else if (sheet == Sheet.Receive) {
                 Text("Receive money.", style = Type.title)
-                Text("Give this ID to the person paying you. Money arrives here in seconds.", style = Type.body, color = Fp.ink2)
+                Text("Give this ID to the person paying you. They can also use your mobile number or email.", style = Type.body, color = Fp.ink2)
                 Text(showTag(wallet.tag), style = Type.display, color = Fp.ink)
                 MainButton("Share my ID") { share() }
                 QuietButton("Copy ID", Modifier.fillMaxWidth()) { copy(); sheet = null }
@@ -500,7 +534,10 @@ private fun FlowScreen(flow: Flow, wallet: DemoWallet, onLookup: suspend (String
     val biller = (flow as? Flow.Bill)?.biller
     val first = if (flow is Flow.Pay) Step.Review else if (preset != null) Step.Amount else Step.Who
     var step by remember { mutableStateOf(first) }
-    var typed by remember { mutableStateOf("") } // a FingerPay ID, or the bill reference
+    var typed by remember { mutableStateOf("") } // a FingerPay ID, mobile number or email, or the bill reference
+    var by by remember { mutableStateOf(By.Id) }
+    var looking by remember { mutableStateOf(false) }
+    var emailAsked by remember { mutableStateOf("") }
     var party by remember { mutableStateOf(preset) }
     var amount by remember { mutableStateOf((flow as? Flow.Pay)?.request?.amount.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -538,10 +575,22 @@ private fun FlowScreen(flow: Flow, wallet: DemoWallet, onLookup: suspend (String
     }
 
     BackHandler { back() }
-    // Look the person up as soon as the ID is complete, so the name is confirmed before any amount is typed.
-    LaunchedEffect(typed) {
-        if (biller == null && typed.length == 8 && party?.tag != typed) onLookup(typed).onSuccess { party = it }.onFailure { error = walletError(it) }
+    // Look the person up as soon as an ID or number is complete, so the name is confirmed before any amount is typed.
+    // Nobody can tell when an email is complete, so that one waits for the button.
+    val asked = when {
+        biller != null || party != null -> ""
+        by == By.Email -> emailAsked
+        by == By.Phone -> typed.takeIf { it.length == 11 && it.startsWith("03") }.orEmpty()
+        else -> typed.takeIf { it.length == 8 }.orEmpty()
     }
+    LaunchedEffect(asked) {
+        if (asked.isEmpty()) return@LaunchedEffect
+        looking = true
+        try { onLookup(asked).onSuccess { party = it }.onFailure { error = walletError(it); emailAsked = "" } } finally { looking = false }
+    }
+    fun type(v: String) { if (v != typed) { typed = v; party = null; emailAsked = ""; error = null } }
+    val emailReady = by == By.Email && party == null && !looking && Regex("""\S+@\S+\.\S{2,}""").matches(typed.trim())
+    fun next() { if (ready) go(Step.Amount) else if (biller == null && emailReady) { error = null; emailAsked = typed.trim() } }
 
     Column(Modifier.fillMaxSize().background(Fp.paper).clickable(remember { MutableInteractionSource() }, null, enabled = false) {}.pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding().padding(20.dp, 16.dp)) {
         if (step != Step.Done) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -561,31 +610,36 @@ private fun FlowScreen(flow: Flow, wallet: DemoWallet, onLookup: suspend (String
                 when (shown) {
                     Step.Who -> {
                         Title(when { biller == null && spends -> "Who are you paying?"; biller == null -> "Who are you asking?"; mobile -> "Top up ${biller.name}."; else -> "Pay ${biller.name}." })
-                        val wrongStart = mobile && typed.length > 1 && !typed.startsWith("03")
+                        if (biller == null) Segments(By.entries.map { it.label }, by.ordinal) { by = By.entries[it]; type("") }
+                        val phone = biller == null && by == By.Phone
+                        val wrongStart = (mobile || phone) && typed.length > 1 && !typed.startsWith("03")
                         OutlinedTextField(
                             value = typed, // no space added while typing: it would misplace the cursor
                             onValueChange = { v ->
-                                error = null
-                                if (biller != null) typed = v.filter(Char::isDigit).take(biller.referenceDigits)
-                                else cleanTag(v).let { if (it != typed) { typed = it; party = null } }
+                                type(when { biller != null -> v.filter(Char::isDigit).take(biller.referenceDigits); by == By.Id -> cleanTag(v); by == By.Phone -> cleanPhone(v); else -> v.take(254) })
                             },
-                            label = { Text(biller?.referenceLabel ?: "FingerPay ID") },
-                            supportingText = { Text(error ?: when { wrongStart -> "Mobile numbers start with 03."; biller != null -> "${typed.length} of ${biller.referenceDigits} digits${if (mobile) ", starting with 03" else ""}"; else -> "${typed.length} of 8 characters. It's on the other person's wallet card." }) },
+                            label = { Text(biller?.referenceLabel ?: by.field) },
+                            supportingText = { Text(error ?: when { wrongStart -> "Mobile numbers start with 03."; biller != null -> "${typed.length} of ${biller.referenceDigits} digits${if (mobile) ", starting with 03" else ""}"; looking -> "Looking…"; phone -> "The mobile number they signed up with."; by == By.Email -> "The email they signed up with."; else -> "${typed.length} of 8 characters. It's on the other person's wallet card." }) },
                             isError = error != null || wrongStart, singleLine = true, textStyle = Type.title.copy(fontFeatureSettings = "tnum"), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = if (biller != null) KeyboardType.Number else KeyboardType.Password, imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions { if (ready) go(Step.Amount) },
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = if (by == By.Id) KeyboardCapitalization.Characters else KeyboardCapitalization.None, autoCorrectEnabled = false,
+                                keyboardType = when { biller != null -> KeyboardType.Number; phone -> KeyboardType.Phone; by == By.Email -> KeyboardType.Email; else -> KeyboardType.Password },
+                                imeAction = if (by == By.Email) ImeAction.Search else ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions { next() },
                             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Fp.ink, unfocusedTextColor = Fp.ink, errorTextColor = Fp.ink, cursorColor = Fp.ink, focusedBorderColor = Fp.ink, unfocusedBorderColor = Fp.night2,
                                 focusedLabelColor = Fp.ink, unfocusedLabelColor = Fp.ink2, focusedSupportingTextColor = Fp.ink2, unfocusedSupportingTextColor = Fp.ink2, errorBorderColor = Cards.error, errorLabelColor = Cards.error, errorSupportingTextColor = Cards.error),
                         )
                         party?.let { p -> Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { RowLine(Glyph.Check, p.name, showTag(p.tag), credit = true) } }
+                        if (phone && party != null) Text("Phone numbers aren't verified yet. Make sure this is the right person.", style = Type.label, color = Fp.ink2)
                         val people = wallet.activity.mapNotNull { it.party }.distinctBy { it.tag }.take(5)
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                             if (biller == null && party == null && people.isNotEmpty()) {
                                 Text("Recent", style = Type.label, color = Fp.ink2)
-                                people.forEach { p -> RowLine(Glyph.User, p.name, showTag(p.tag)) { party = p; typed = p.tag; error = null } }
+                                people.forEach { p -> RowLine(Glyph.User, p.name, showTag(p.tag)) { type(p.tag); by = By.Id; party = p } }
                             }
                         }
-                        MainButton("Continue", ready) { go(Step.Amount) }
+                        MainButton(if (biller != null || by != By.Email || party != null) "Continue" else if (looking) "Looking…" else "Find person", ready || emailReady) { next() }
                     }
                     Step.Amount -> {
                         Title("How much?")
@@ -597,17 +651,7 @@ private fun FlowScreen(flow: Flow, wallet: DemoWallet, onLookup: suspend (String
                         }
                         Text(if (!spends) "They choose whether to pay." else "You have PKR ${pkr(balance)}${if (short) ". Enter a smaller amount." else ""}", style = Type.body, color = if (short) Cards.error else Fp.ink2)
                         Spacer(Modifier.weight(1f))
-                        listOf("123", "456", "789", ".0<").forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { c ->
-                                    val k = if (c == '<') "back" else c.toString()
-                                    Box(Modifier.weight(1f).pressable(if (k == "back") "Delete last digit" else if (k == ".") "Decimal point" else null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); amount = press(amount, k) }
-                                        .height(58.dp).background(Fp.paper2, RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
-                                        if (k == "back") Icon(Glyph.Back, Fp.ink) else Text(k, style = Type.title, color = Fp.ink)
-                                    }
-                                }
-                            }
-                        }
+                        AmountKeys(amount) { amount = it }
                         val ok = value.signum() > 0 && !short
                         MainButton(if (value.signum() > 0) "Continue" else "Enter an amount", ok) { go(Step.Review) }
                     }
@@ -616,7 +660,7 @@ private fun FlowScreen(flow: Flow, wallet: DemoWallet, onLookup: suspend (String
                         Text("PKR ${pkr(value)}", style = Type.hero.copy(fontSize = 46.sp, letterSpacing = (-.04).em), color = Fp.ink, maxLines = 1)
                         Column {
                             Fact(if (spends) "To" else "From", target)
-                            if (biller != null) { Fact(biller.referenceLabel, typed); Fact("Biller", "Simulated") } else Fact("FingerPay ID", showTag(party?.tag.orEmpty()))
+                            if (biller != null) { Fact(biller.referenceLabel, typed); Fact("Biller", "Simulated") } else { if (by != By.Id) Fact(by.field, typed.trim()); Fact("FingerPay ID", showTag(party?.tag.orEmpty())) }
                             if (spends) { Fact("Fee", "PKR 0.00"); Fact("Balance after", if (short) "Not enough balance" else "PKR ${pkr(balance - value)}") }
                         }
                         (error ?: if (short && !busy) "You have PKR ${pkr(balance)}, which is not enough." else null)?.let { Text(it, style = Type.body, color = Cards.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
